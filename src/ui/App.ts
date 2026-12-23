@@ -7,15 +7,15 @@ import {
   ProviderSelection,
   SearchParams,
   SearchPreparation,
-} from "../domain/listingSearch.js";
-import { Dashboard } from "./Dashboard.js";
-import { ListingsData, initialSnapshot } from "./listingsData.js";
+} from "../domain/listingSearch.ts";
+import { Dashboard } from "./Dashboard.ts";
+import { ListingsData, initialSnapshot } from "./listingsData.ts";
 import {
   LoadListings,
   PrepareSearch,
   SearchProgress,
-} from "./searchCommands.js";
-import { PreparingSearch, Prompt, SetupDialog, SetupResult } from "./Setup.js";
+} from "./searchCommands.ts";
+import { PreparingSearch, Prompt, SetupDialog, SetupResult } from "./Setup.ts";
 
 const Screen = UiSchema.TaggedEnum({
   Zip: {},

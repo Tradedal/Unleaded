@@ -5,7 +5,7 @@ import {
 } from "@effect/ui-opentui";
 import { Match, Redacted, Schema } from "effect";
 import { type Subscription, UiSchema } from "effect/ui";
-import { ProviderSelection } from "../domain/listingSearch.js";
+import { ProviderSelection } from "../domain/listingSearch.ts";
 
 /**
  * The Prompt schema identifies the unanswered setup question and retains a

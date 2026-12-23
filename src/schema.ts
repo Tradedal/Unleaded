@@ -7,7 +7,7 @@ import {
   SchemaTransformation,
   String as Str,
 } from "effect";
-import { NormalizedModelName } from "./domain/modelNormalizer.js";
+import { NormalizedModelName } from "./domain/modelNormalizer.ts";
 
 const normalizeText = (value: string): string =>
   Str.capitalize(Str.toLowerCase(value));

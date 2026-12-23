@@ -2,10 +2,10 @@ import { OpenTui } from "@effect/ui-opentui";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Array as Arr, Match, Option, Schema, Stream } from "effect";
 import { Subscription, UiSchema } from "effect/ui";
-import type { AutoDevListing } from "../schema.js";
-import type { SortKey } from "../domain/sorting.js";
-import type { ListingsData } from "./listingsData.js";
-import { listingsTable } from "./listingScroll.js";
+import type { AutoDevListing } from "../schema.ts";
+import type { SortKey } from "../domain/sorting.ts";
+import type { ListingsData } from "./listingsData.ts";
+import { listingsTable } from "./listingScroll.ts";
 import {
   Editor,
   Message,
@@ -15,7 +15,7 @@ import {
   matchingChoices,
   pageListings,
   totalPages,
-} from "./dashboardModel.js";
+} from "./dashboardModel.ts";
 
 const spinner = Array.from("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏");
 

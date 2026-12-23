@@ -1,18 +1,18 @@
 import { OpenTuiTest } from "@effect/ui-opentui/testing";
 import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect";
 import { expect, it } from "vitest";
-import { AutoDevListing } from "../schema.js";
+import { AutoDevListing } from "../schema.ts";
 import {
   SearchPreparation,
   type ListingsSnapshot,
   type SearchParams,
-} from "../domain/listingSearch.js";
-import { App } from "./App.js";
+} from "../domain/listingSearch.ts";
+import { App } from "./App.ts";
 import {
   LoadListings,
   PrepareSearch,
   SearchProgress,
-} from "./searchCommands.js";
+} from "./searchCommands.ts";
 
 const listing = (vin: string, make: string, model: string, price: number) =>
   Schema.decodeUnknownSync(AutoDevListing)({

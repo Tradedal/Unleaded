@@ -6,8 +6,8 @@ import {
   ProviderSelection,
   SearchParams,
   SearchPreparation,
-} from "../domain/listingSearch.js";
-import { ListingsService } from "../services/ListingsService.js";
+} from "../domain/listingSearch.ts";
+import { ListingsService } from "../services/ListingsService.ts";
 
 /**
  * The SearchProgress schema distinguishes a cumulative listing snapshot from

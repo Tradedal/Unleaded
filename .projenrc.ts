@@ -112,6 +112,7 @@ const project = new typescript.TypeScriptAppProject({
       tsBuildInfoFile: ".tsbuildinfo",
       moduleDetection: TypeScriptModuleDetection.FORCE,
       verbatimModuleSyntax: true,
+      rewriteRelativeImportExtensions: true,
       strict: true,
       noUnusedLocals: true,
       noImplicitOverride: true,

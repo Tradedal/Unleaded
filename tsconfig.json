@@ -35,6 +35,7 @@
     "tsBuildInfoFile": ".tsbuildinfo",
     "moduleDetection": "force",
     "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
     "noImplicitOverride": true,
     "allowJs": true,
     "skipLibCheck": true,

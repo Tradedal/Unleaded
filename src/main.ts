@@ -12,10 +12,10 @@ import {
   Schema as S,
 } from "effect";
 import { Argument as Args, Command, Flag as Options } from "effect/cli";
-import type { SearchParams } from "./domain/listingSearch.js";
-import { ListingsService } from "./services/ListingsService.js";
-import { renderApp } from "./ui/App.js";
-import { LoadListings, PrepareSearch } from "./ui/searchCommands.js";
+import type { SearchParams } from "./domain/listingSearch.ts";
+import { ListingsService } from "./services/ListingsService.ts";
+import { renderApp } from "./ui/App.ts";
+import { LoadListings, PrepareSearch } from "./ui/searchCommands.ts";
 
 const parseBlockDealerArg = (value: string): readonly string[] => {
   const trimmed = value.trim();

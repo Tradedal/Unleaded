@@ -1,7 +1,7 @@
 import { OpenTui } from "@effect/ui-opentui";
 import { Effect, Match, Option, pipe, Schema } from "effect";
 import { Command, Component, Renderer } from "effect/ui";
-import { Message } from "./dashboardModel.js";
+import { Message } from "./dashboardModel.ts";
 
 /**
  * The listingsTable ref identifies the mounted scrollbox used by vertical

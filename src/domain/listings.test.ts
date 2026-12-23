@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeModelName, resolveModelQuery } from "./modelNormalizer.js";
+import { normalizeModelName, resolveModelQuery } from "./modelNormalizer.ts";
 
 describe("listing model normalization", () => {
   it("normalizes provider model variants", () => {

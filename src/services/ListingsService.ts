@@ -26,10 +26,10 @@ import {
   ProviderSelection,
   type SearchParams,
   SearchPreparation,
-} from "../domain/listingSearch.js";
-import { CachedListings } from "../schema.js";
-import { fetchAutoDev } from "./listings/autoDev.js";
-import { fetchMarketCheck } from "./listings/marketCheck.js";
+} from "../domain/listingSearch.ts";
+import { CachedListings } from "../schema.ts";
+import { fetchAutoDev } from "./listings/autoDev.ts";
+import { fetchMarketCheck } from "./listings/marketCheck.ts";
 
 const BLOCKED_DEALERS_FILE = "./blocked-dealers.json";
 const BlockedDealersJson = Schema.fromJsonString(Schema.Array(Schema.String));

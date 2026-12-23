@@ -10,14 +10,14 @@ import {
   Stream,
 } from "effect";
 import type { HttpClientResponse } from "effect/http";
-import { resolveModelQuery } from "../../domain/modelNormalizer.js";
+import { resolveModelQuery } from "../../domain/modelNormalizer.ts";
 import {
   filterSearchListings,
   type ListingsSnapshot,
   type PreparedSearch,
   type SearchParams,
-} from "../../domain/listingSearch.js";
-import type { AutoDevListing } from "../../schema.js";
+} from "../../domain/listingSearch.ts";
+import type { AutoDevListing } from "../../schema.ts";
 
 const ApiResponseJson = S.fromJsonString(S.Unknown);
 
