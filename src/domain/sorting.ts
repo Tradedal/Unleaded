@@ -1,8 +1,19 @@
-import { Match, Option, Order, Array as A, pipe } from "effect";
+import { Match, Option, Order, Array as A, pipe, Schema } from "effect";
 import type { AutoDevListing } from "../schema.js";
 
-export type SortKey = "price" | "miles" | "year" | "listed";
-export type SortDir = "asc" | "desc";
+/**
+ * The SortKey schema identifies the listing field chosen for ordering. The
+ * dashboard's shortcut and the sorting function use the same choices.
+ */
+export const SortKey = Schema.Literals(["price", "miles", "year", "listed"]);
+export type SortKey = typeof SortKey.Type;
+
+/**
+ * The SortDir schema selects ascending or descending order for the chosen
+ * listing field.
+ */
+export const SortDir = Schema.Literals(["asc", "desc"]);
+export type SortDir = typeof SortDir.Type;
 
 const orderByPrice: Order.Order<AutoDevListing> = Order.mapInput(
   Order.Number,
@@ -31,15 +42,24 @@ const orderMap: Record<SortKey, Order.Order<AutoDevListing>> = {
   listed: orderByListed,
 };
 
-export const getOrder = (key: SortKey): Order.Order<AutoDevListing> =>
-  orderMap[key];
+const getOrder = (key: SortKey): Order.Order<AutoDevListing> => orderMap[key];
+
+/**
+ * The bodyType function uses the normalized body style when supplied and
+ * otherwise the provider's style. Both filter options and search matching
+ * use this value.
+ */
+export const bodyType = ({ vehicle }: AutoDevListing) =>
+  vehicle.bodyStyle || vehicle.style || undefined;
 
 const matchesSearch = (search: string) => {
   const needle = search.toLowerCase();
+
   return (l: AutoDevListing): boolean =>
     String(l.vehicle.trim ?? "")
       .toLowerCase()
       .includes(needle) ||
+    bodyType(l)?.toLowerCase().includes(needle) ||
     l.vehicle.model.toLowerCase().includes(needle) ||
     String(l.vehicle.exteriorColor ?? "")
       .toLowerCase()
@@ -48,6 +68,10 @@ const matchesSearch = (search: string) => {
     (l.retailListing.dealer ?? "").toLowerCase().includes(needle);
 };
 
+/**
+ * The meetsMinimumYear predicate includes vehicles manufactured in or after
+ * the selected year. A cleared year filter permits any model year.
+ */
 export const meetsMinimumYear = (
   minimumYear: number | null,
   listing: AutoDevListing,
@@ -62,6 +86,10 @@ export const meetsMinimumYear = (
     }),
   );
 
+/**
+ * The filterListings function applies the dashboard's committed criteria
+ * together. Counts, sorting and paging operate on the resulting records.
+ */
 export const filterListings = (
   listings: readonly AutoDevListing[],
   search: string,
@@ -70,6 +98,7 @@ export const filterListings = (
   modelFilter: string | null,
   yearFilter: number | null,
   fuelFilter: string | null,
+  bodyFilter: string | null,
 ): readonly AutoDevListing[] =>
   pipe(
     listings,
@@ -79,6 +108,7 @@ export const filterListings = (
         (modelFilter === null || listing.vehicle.model === modelFilter) &&
         meetsMinimumYear(yearFilter, listing) &&
         (fuelFilter === null || listing.vehicle.fuel === fuelFilter) &&
+        (bodyFilter === null || bodyType(listing) === bodyFilter) &&
         (search.length === 0 || matchesSearch(search)(listing)) &&
         (!cpoOnly || Boolean(listing.retailListing.cpo)),
     ),
@@ -93,6 +123,10 @@ const applyDirection = (
     Match.orElse(() => sorted),
   );
 
+/**
+ * The sortListings function preserves the input order when the sort shortcut
+ * is cleared and applies the selected order otherwise.
+ */
 export const sortListings = (
   listings: readonly AutoDevListing[],
   key: SortKey | null,

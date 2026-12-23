@@ -6,6 +6,8 @@ Unleaded is a terminal interface for searching live used-car listings from [auto
 
 ## Install
 
+Use Node.js 26.4.0 or newer. The CLI enables experimental FFI for OpenTUI when launched through its executable.
+
 ```bash
 npm install --global @tradedal/unleaded
 ```
@@ -50,7 +52,7 @@ yarn compile
 yarn test
 ```
 
-The project uses TypeScript, Effect, Effect Atom, and Ink. It is licensed under [Apache 2.0](./LICENSE).
+The CLI uses TypeScript, Effect UI, and OpenTUI. It is licensed under [Apache 2.0](./LICENSE).
 
 ## Maintainers
 

@@ -4,11 +4,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.{test,spec}.ts"],
-    passWithNoTests: true,
-    typecheck: {
-      enabled: true,
-      checker: "tsgo --noEmit",
-      tsconfig: "tsconfig.json",
-    },
+    execArgv: ["--experimental-ffi"],
   },
 });

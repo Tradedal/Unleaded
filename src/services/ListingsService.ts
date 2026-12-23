@@ -5,192 +5,51 @@ import {
   Clock,
   Config,
   Context,
-  Data,
   Effect,
   FileSystem,
   Layer,
   Match,
   Option,
   pipe,
-  Schema as S,
+  Redacted,
+  Schema,
   Sink,
   Stream,
 } from "effect";
-import { HttpClient, HttpClientRequest, UrlParams } from "effect/unstable/http";
-import { KeyValueStore } from "effect/unstable/persistence";
-import { resolveModelQuery } from "../domain/modelNormalizer.js";
+import { HttpClient } from "effect/http";
+import { KeyValueStore } from "effect/persistence";
 import {
-  ApiResponse,
-  MarketCheckResponse,
-  CachedListings,
-  type AutoDevListing,
-} from "../schema.js";
+  filterSearchListings,
+  normalizeDealerNames,
+  type ListingsSnapshot,
+  type PreparedSearch,
+  ProviderSelection,
+  type SearchParams,
+  SearchPreparation,
+} from "../domain/listingSearch.js";
+import { CachedListings } from "../schema.js";
+import { fetchAutoDev } from "./listings/autoDev.js";
+import { fetchMarketCheck } from "./listings/marketCheck.js";
 
-const AUTO_DEV_BASE_URL = "https://api.auto.dev/listings";
-const MARKETCHECK_BASE_URL = "https://api.marketcheck.com/v2/search/car/active";
 const BLOCKED_DEALERS_FILE = "./blocked-dealers.json";
+const BlockedDealersJson = Schema.fromJsonString(Schema.Array(Schema.String));
+
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24;
-const AUTO_DEV_PAGE_SIZE = 100;
-const MARKETCHECK_PAGE_SIZE = 50;
-const MARKETCHECK_MAX_RADIUS = 100;
-const BlockedDealersSchema = S.Array(S.String);
-const BlockedDealersJson = S.fromJsonString(BlockedDealersSchema);
-const ApiResponseJson = S.fromJsonString(S.Unknown);
-const CachedListingsJson = S.fromJsonString(CachedListings);
-const ApiErrorPayload = S.Struct({
-  error: S.String.pipe(S.optional),
-  message: S.String.pipe(S.optional),
-  detail: S.String.pipe(S.optional),
-});
-const MAX_ERROR_BODY_PREVIEW = 400;
-type SearchProvider = "auto.dev" | "marketcheck";
 
-type ProviderSelection = Data.TaggedEnum<{
-  AutoDev: { readonly apiKey: string };
-  MarketCheck: { readonly apiKey: string };
-  Missing: { readonly reason: "NoApiKeys" };
-}>;
-
-const ProviderSelection = Data.taggedEnum<ProviderSelection>();
-
-class ApiRequestError extends Data.TaggedError("ApiRequestError")<{
-  readonly message: string;
-  readonly provider: SearchProvider;
-  readonly status: number;
-  readonly page: number;
-}> {}
-
-export interface SearchParams {
-  zip: string;
-  distance: number;
-  engine?: string;
-  brand?: string;
-  model?: string;
-  milesRange?: string;
-  priceRange?: string;
-  state?: string;
-  yearRange?: string;
-  blockDealers?: string[];
-}
-
-export interface ListingsSnapshot {
-  readonly listings: readonly AutoDevListing[];
-  readonly status: string;
-}
-
-const formatError = (error: unknown): string =>
-  Match.value(error).pipe(
-    Match.when(Match.instanceOf(Error), (cause) => cause.message),
-    Match.orElse(String),
+/**
+ * The configuredKey helper treats a missing or blank environment credential
+ * as an unavailable provider. The caller can then ask for a session key.
+ */
+const configuredKey = (name: string) =>
+  Config.option(Config.Redacted(name)).pipe(
+    Effect.map(Option.filter((key) => Redacted.value(key).trim().length > 0)),
   );
 
-const toTruncatedJsonText = (body: string) =>
-  Match.value(body.length <= MAX_ERROR_BODY_PREVIEW).pipe(
-    Match.when(true, () => body),
-    Match.orElse(() => `${body.slice(0, MAX_ERROR_BODY_PREVIEW)}...`),
-  );
-
-const extractApiErrorMessage = (payload: unknown): string | undefined =>
-  pipe(
-    payload,
-    S.decodeUnknownOption(ApiErrorPayload),
-    Option.flatMap(({ detail, error, message }) =>
-      Arr.findFirst(
-        [error, message, detail],
-        (value): value is string =>
-          value !== undefined && value.trim().length > 0,
-      ),
-    ),
-    Option.map((value) => value.trim()),
-    Option.getOrUndefined,
-  );
-
-const createApiError = (
-  provider: SearchProvider,
-  status: number,
-  page: number,
-  message: string,
-): ApiRequestError =>
-  new ApiRequestError({
-    message,
-    provider,
-    status,
-    page,
-  });
-
-const parseApiBody = ({
-  body,
-  page,
-  provider,
-  status,
-}: {
-  body: string;
-  page: number;
-  provider: SearchProvider;
-  status: number;
-}) =>
-  Effect.gen(function* () {
-    const parsed = yield* S.decodeUnknownEffect(ApiResponseJson)(body).pipe(
-      Effect.mapError(
-        (error) =>
-          new Error(
-            `Failed to parse ${provider} API response for page ${page} (HTTP ${status}): ${formatError(error)}. Body: ${toTruncatedJsonText(body)}`,
-          ),
-      ),
-    );
-    return yield* Match.value(status >= 400).pipe(
-      Match.when(true, () =>
-        Effect.fail(
-          createApiError(
-            provider,
-            status,
-            page,
-            `${provider} API request failed on page ${page} (HTTP ${status}): ${
-              extractApiErrorMessage(parsed) ??
-              `Unexpected body format: ${toTruncatedJsonText(body)}`
-            }`,
-          ),
-        ),
-      ),
-      Match.orElse(() => Effect.succeed(parsed)),
-    );
-  });
-
-const isAutoDevQuotaError = (error: unknown): boolean =>
-  Match.value(error).pipe(
-    Match.whenAnd(
-      Match.instanceOf(ApiRequestError),
-      { _tag: "ApiRequestError", provider: "auto.dev", status: 429 },
-      () => true,
-    ),
-    Match.whenAnd(
-      Match.instanceOf(ApiRequestError),
-      {
-        provider: "auto.dev",
-        message: (message: string) =>
-          /too many requests|rate limit|quota|insufficient credits/i.test(
-            message,
-          ),
-      },
-      () => true,
-    ),
-    Match.orElse(() => false),
-  );
-
-const selectProvider = (
-  autoDevApiKey: string | undefined,
-  marketcheckApiKey: string | undefined,
-): ProviderSelection =>
-  Match.value({ autoDevApiKey, marketcheckApiKey }).pipe(
-    Match.when({ autoDevApiKey: Match.string }, ({ autoDevApiKey }) =>
-      ProviderSelection.AutoDev({ apiKey: autoDevApiKey }),
-    ),
-    Match.when({ marketcheckApiKey: Match.string }, ({ marketcheckApiKey }) =>
-      ProviderSelection.MarketCheck({ apiKey: marketcheckApiKey }),
-    ),
-    Match.orElse(() => ProviderSelection.Missing({ reason: "NoApiKeys" })),
-  );
-
+/**
+ * The toCacheKey helper identifies a cache entry by the provider query
+ * criteria. Dealer exclusions do not enter this key; cache preparation
+ * applies the current exclusions to the saved records.
+ */
 const toCacheKey = ({
   zip,
   distance,
@@ -220,596 +79,306 @@ const toCacheKey = ({
     Arr.join("_"),
   );
 
-const normalizeEngineFilter = (
-  engine: string | undefined,
-): string | undefined =>
-  pipe(
-    engine,
-    Option.fromNullishOr,
-    Option.map((value) => value.trim().toLowerCase()),
-    Option.filter((value) => value.length > 0),
-    Option.getOrUndefined,
-  );
+/**
+ * The cachedSnapshot helper applies the current prepared search exclusions
+ * when displaying a saved provider result, which may predate those rules.
+ */
+const cachedSnapshot = (
+  search: PreparedSearch,
+  cache: CachedListings,
+): ListingsSnapshot => ({
+  listings: filterSearchListings(search)(cache.listings),
+  source: "Cache",
+  status: `Cache · ${new Date(cache.timestamp).toISOString()}`,
+});
 
-const normalizeStateFilter = (state: string | undefined): string =>
-  pipe(
-    state,
-    Option.fromNullishOr,
-    Option.map((value) => value.trim().toUpperCase()),
-    Option.filter((value) => value.length > 0),
-    Option.getOrElse(() => ""),
-  );
-
-const normalizeDealerName = (dealer: string): string =>
-  dealer.trim().toLowerCase();
-
-const normalizeDealerNames = (dealers: readonly string[]): string[] =>
-  pipe(
-    dealers,
-    Arr.map((dealer) => normalizeDealerName(dealer)),
-    Arr.filter((dealer) => dealer.length > 0),
-    Arr.dedupe,
-  );
-
-const clampToMarketcheckRadius = (distance: number): number =>
-  Math.min(Math.max(distance, 1), MARKETCHECK_MAX_RADIUS);
-
-const toYearRange = (yearRange: string | undefined): string =>
-  yearRange?.trim() ?? "2023-2026";
-
-const toMarketCheckEngineFilter = (
-  engine: string | undefined,
-): string | undefined =>
-  Match.value(normalizeEngineFilter(engine)).pipe(
-    Match.when(undefined, () => undefined),
-    Match.when("ev", () => "electric"),
-    Match.when("phev", () => "hybrid"),
-    Match.when("gas", () => "gasoline"),
-    Match.orElse((normalized) => normalized),
-  );
-
-const loadBlockedDealers = (fs: FileSystem.FileSystem) =>
-  fs.readFileString(BLOCKED_DEALERS_FILE).pipe(
-    Effect.flatMap((body) =>
-      S.decodeUnknownEffect(BlockedDealersJson)(body).pipe(
-        Effect.map(normalizeDealerNames),
-      ),
-    ),
-    Effect.catch(() => Effect.succeed([] as string[])),
-  );
-
-const saveBlockedDealers = (
-  fs: FileSystem.FileSystem,
-  blockDealers: readonly string[],
-) =>
-  fs.writeFileString(
-    BLOCKED_DEALERS_FILE,
-    S.encodeSync(BlockedDealersJson)(blockDealers),
-  );
-
-const getNextPage = (url: string): Option.Option<number> =>
-  pipe(
-    url.match(/[?&]page=(\d+)\b/),
-    Option.fromNullishOr,
-    Option.flatMap((match) => Option.fromNullishOr(match[1])),
-    Option.map(Number),
-    Option.filter((page) => Number.isInteger(page) && page > 0),
-  );
-
-const getNextPageFromTotal = (
-  page: number,
-  total: number | undefined,
-): Option.Option<number> =>
-  pipe(
-    total,
-    Option.fromNullishOr,
-    Option.filter((count) => page * AUTO_DEV_PAGE_SIZE < count),
-    Option.map(() => page + 1),
-  );
-
-const matchesEngineFilter = (
-  engine: string | undefined,
-  listing: AutoDevListing,
-): boolean =>
-  Match.value({
-    normalizedEngine: normalizeEngineFilter(engine),
-    fuel: listing.vehicle.fuel.toLowerCase(),
-    type: pipe(
-      listing.vehicle.type,
-      Option.fromNullishOr,
-      Option.map((value) => value.toLowerCase()),
-      Option.getOrElse(() => ""),
-    ),
-    series: pipe(
-      listing.vehicle.series,
-      Option.fromNullishOr,
-      Option.map((value) => value.toLowerCase()),
-      Option.getOrElse(() => ""),
-    ),
-  }).pipe(
-    Match.when({ normalizedEngine: undefined }, () => true),
-    Match.when(
-      ({ normalizedEngine }) =>
-        normalizedEngine === "electric" || normalizedEngine === "ev",
-      ({ fuel, type }) => fuel === "electric" || type === "electric",
-    ),
-    Match.when(
-      ({ normalizedEngine }) =>
-        normalizedEngine === "hybrid" || normalizedEngine === "phev",
-      ({ series, type }) =>
-        type === "hybrid" ||
-        series.includes("gas/electric hybrid") ||
-        series.includes("plug-in hybrid"),
-    ),
-    Match.when(
-      ({ normalizedEngine }) =>
-        normalizedEngine === "gas" || normalizedEngine === "gasoline",
-      ({ fuel, series, type }) =>
-        fuel !== "electric" &&
-        type !== "electric" &&
-        type !== "hybrid" &&
-        !series.includes("gas/electric hybrid") &&
-        !series.includes("plug-in hybrid"),
-    ),
-    Match.orElse(
-      ({ fuel, normalizedEngine, type }) =>
-        fuel === normalizedEngine || type === normalizedEngine,
-    ),
-  );
-
-const isBlockedDealer = (
-  blockedDealers: ReadonlySet<string>,
-  listing: AutoDevListing,
-): boolean =>
-  pipe(
-    listing.retailListing.dealer,
-    Option.fromNullishOr,
-    Option.map(normalizeDealerName),
-    Option.exists((dealer) => blockedDealers.has(dealer)),
-  );
-
+/**
+ * The ListingsService service resolves the cache and dealer exclusions
+ * before the caller can initiate a provider request. Live searches use those
+ * exclusions and the chosen credential. The caller receives cumulative
+ * results until the stream completes, fails or is interrupted.
+ */
 export class ListingsService extends Context.Service<ListingsService>()(
   "ListingsService",
   {
-    make: Effect.all([
-      Config.option(Config.string("AUTO_DEV_API_KEY")),
-      Config.option(Config.string("MARKETCHECK_API_KEY")),
-      KeyValueStore.KeyValueStore,
-      HttpClient.HttpClient,
-      FileSystem.FileSystem,
-    ]).pipe(
-      Effect.map(
-        ([autoDevApiKeyOption, marketcheckApiKeyOption, kv, http, fs]) => {
-          const autoDevApiKey = Option.getOrUndefined(autoDevApiKeyOption);
-          const marketcheckApiKey = Option.getOrUndefined(
-            marketcheckApiKeyOption,
+    make: Effect.gen(function* () {
+      const autoDevKey = yield* configuredKey("AUTO_DEV_API_KEY");
+      const marketCheckKey = yield* configuredKey("MARKETCHECK_API_KEY");
+
+      const configured = Option.orElse(
+        Option.map(autoDevKey, (apiKey) =>
+          ProviderSelection.cases.AutoDev.make({ apiKey }),
+        ),
+        () =>
+          Option.map(marketCheckKey, (apiKey) =>
+            ProviderSelection.cases.MarketCheck.make({ apiKey }),
+          ),
+      );
+
+      const fs = yield* FileSystem.FileSystem;
+      const http = yield* HttpClient.HttpClient;
+
+      // KeyValueStore.toSchemaStore (effect/src/persistence/KeyValueStore.ts)
+      // decodes saved cache entries and encodes writes using CachedListings.
+      const cache = KeyValueStore.toSchemaStore(
+        yield* KeyValueStore.KeyValueStore,
+        CachedListings,
+      );
+
+      /**
+       * The listBlockedDealers method reads the current saved dealer rules.
+       * A missing or unreadable dealer file supplies an empty list.
+       */
+      const listBlockedDealers = () =>
+        fs.readFileString(BLOCKED_DEALERS_FILE).pipe(
+          Effect.flatMap(Schema.decodeEffect(BlockedDealersJson)),
+          Effect.map(normalizeDealerNames),
+          Effect.catch(() => Effect.succeed([] as string[])),
+        );
+
+      /**
+       * The saveBlockedDealers helper replaces the saved exclusion list with
+       * normalized dealer names. Callers receive any file write failure.
+       */
+      const saveBlockedDealers = (dealers: readonly string[]) =>
+        fs.writeFileString(
+          BLOCKED_DEALERS_FILE,
+          Schema.encodeSync(BlockedDealersJson)(dealers),
+        );
+
+      /**
+       * The prepareSearch method checks the requested location and filters
+       * against the saved cache. A fresh entry is displayed automatically
+       * when a key is configured and offered for confirmation otherwise.
+       * A cache miss returns a prepared request; a failed cache read returns
+       * a failure result before any provider request.
+       * New dealer exclusions apply to this search even if saving them fails.
+       */
+      const prepareSearch = Effect.fn("ListingsService.prepareSearch")(
+        function* (params: SearchParams) {
+          const requested = normalizeDealerNames(params.blockDealers ?? []);
+
+          const blockedDealers = pipe(
+            yield* listBlockedDealers(),
+            Arr.appendAll(requested),
+            normalizeDealerNames,
           );
-          return {
-            fetch: (params: SearchParams) => {
-              const normalizedEngine = normalizeEngineFilter(params.engine);
-              const normalizedState = normalizeStateFilter(params.state);
-              const normalizedZip = params.zip.trim();
-              const normalizedBlockDealers = normalizeDealerNames(
-                params.blockDealers ?? [],
-              );
-              const queryModels = pipe(
-                params.model,
-                Option.fromNullishOr,
-                Option.map(resolveModelQuery),
-                Option.map(Arr.join(",")),
-                Option.getOrUndefined,
-              );
-              const marketCheckFuelFilter = toMarketCheckEngineFilter(
-                params.engine,
-              );
-              const cacheKey = toCacheKey(params);
-              const filterResponse =
-                (blockedDealers: Set<string>) =>
-                (
-                  listings: readonly AutoDevListing[],
-                ): readonly AutoDevListing[] =>
-                  pipe(
-                    listings,
-                    Arr.filter(
-                      (listing) =>
-                        matchesEngineFilter(normalizedEngine, listing) &&
-                        !isBlockedDealer(blockedDealers, listing),
-                    ),
-                  );
 
-              const fetchFromAutoDevPage = (
-                page: number,
-                blockedDealers: Set<string>,
-              ) =>
-                pipe(
-                  Match.value(autoDevApiKey).pipe(
-                    Match.when(undefined, () =>
-                      HttpClientRequest.get(AUTO_DEV_BASE_URL),
-                    ),
-                    Match.orElse((apiKey) =>
-                      HttpClientRequest.bearerToken(
-                        HttpClientRequest.get(AUTO_DEV_BASE_URL),
-                        apiKey,
-                      ),
-                    ),
-                  ),
-                  HttpClientRequest.setUrlParams(
-                    UrlParams.fromInput({
-                      zip: Option.getOrUndefined(
-                        Option.liftPredicate(
-                          normalizedZip,
-                          (zip) => zip.length > 0,
-                        ),
-                      ),
-                      includes: "total",
-                      limit: String(AUTO_DEV_PAGE_SIZE),
-                      page: String(page),
-                      distance: String(params.distance),
-                      "retailListing.miles": params.milesRange ?? "0-25100",
-                      "retailListing.price": params.priceRange ?? "0-50000",
-                      "vehicle.year": toYearRange(params.yearRange),
-                      "retailListing.state": Option.getOrUndefined(
-                        Option.liftPredicate(
-                          normalizedState,
-                          (state) =>
-                            state.length > 0 && normalizedZip.length === 0,
-                        ),
-                      ),
-                      "vehicle.fuel": params.engine,
-                      "vehicle.make": params.brand,
-                      "vehicle.model": queryModels,
-                    }),
-                  ),
-                  http.execute,
-                  Effect.flatMap((response) =>
-                    response.text.pipe(
-                      Effect.tap((body) =>
-                        fs.writeFileString(
-                          `./cache/raw_page_${page}.json`,
-                          body,
-                        ),
-                      ),
-                      Effect.flatMap((body) =>
-                        parseApiBody({
-                          body,
-                          status: response.status,
-                          provider: "auto.dev",
-                          page,
-                        }),
-                      ),
-                    ),
-                  ),
-                  Effect.flatMap((json) =>
-                    S.decodeUnknownEffect(ApiResponse)(json).pipe(
-                      Effect.map((response) => ({
-                        response,
-                        filtered: filterResponse(blockedDealers)(response.data),
-                      })),
-                    ),
-                  ),
-                );
+          yield* saveBlockedDealers(blockedDealers).pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.when(Effect.succeed(requested.length > 0)),
+          );
 
-              const fetchFromMarketCheckPage = (
-                start: number,
-                blockedDealers: Set<string>,
-              ) =>
-                HttpClientRequest.get(MARKETCHECK_BASE_URL).pipe(
-                  HttpClientRequest.setUrlParams(
-                    UrlParams.fromInput({
-                      api_key: marketcheckApiKey,
-                      model: queryModels,
-                      make: params.brand,
-                      start: String(start),
-                      rows: String(MARKETCHECK_PAGE_SIZE),
-                      radius: String(clampToMarketcheckRadius(params.distance)),
-                      year_range: toYearRange(params.yearRange),
-                      state: Option.getOrUndefined(
-                        Option.liftPredicate(
-                          normalizedState,
-                          (state) =>
-                            state.length > 0 && normalizedZip.length === 0,
-                        ),
-                      ),
-                      zip: Option.getOrUndefined(
-                        Option.liftPredicate(
-                          normalizedZip,
-                          (zip) => zip.length > 0,
-                        ),
-                      ),
-                      miles_range: params.milesRange,
-                      price_range: params.priceRange,
-                      fuel_type: marketCheckFuelFilter,
-                    }),
-                  ),
-                  http.execute,
-                  Effect.flatMap((response) =>
-                    response.text.pipe(
-                      Effect.tap((body) =>
-                        fs.writeFileString(
-                          `./cache/raw_marketcheck_${start}.json`,
-                          body,
-                        ),
-                      ),
-                      Effect.flatMap((body) =>
-                        parseApiBody({
-                          body,
-                          status: response.status,
-                          provider: "marketcheck",
-                          page: start,
-                        }),
-                      ),
-                    ),
-                  ),
-                  Effect.flatMap((json) =>
-                    S.decodeUnknownEffect(MarketCheckResponse)(json).pipe(
-                      Effect.map((response) => ({
-                        response,
-                        filtered: filterResponse(blockedDealers)(
-                          response.listings,
-                        ),
-                      })),
-                    ),
-                  ),
-                );
+          const search: PreparedSearch = { params, blockedDealers };
 
-              const fetchAutoDev = (blockedDealers: Set<string>) =>
-                Stream.paginate(1, (page) =>
-                  fetchFromAutoDevPage(page, blockedDealers).pipe(
-                    Effect.map(
-                      (responseWithFilter) =>
-                        [
-                          [responseWithFilter],
-                          Match.value(
-                            responseWithFilter.response.data.length,
-                          ).pipe(
-                            Match.when(0, () => Option.none<number>()),
-                            Match.orElse(() =>
-                              Option.orElse(
-                                getNextPageFromTotal(
-                                  page,
-                                  responseWithFilter.response.total,
-                                ),
-                                () =>
-                                  Option.flatMap(
-                                    Option.fromNullishOr(
-                                      responseWithFilter.response.links?.next,
-                                    ),
-                                    getNextPage,
-                                  ),
-                              ),
-                            ),
-                          ),
-                        ] as const,
-                    ),
-                  ),
-                ).pipe(
-                  Stream.mapAccum(
-                    () => [] as AutoDevListing[],
-                    (acc, responseWithFilter) => {
-                      const listings = Arr.appendAll(
-                        acc,
-                        responseWithFilter.filtered,
-                      );
-                      const snapshot: ListingsSnapshot = {
-                        listings,
-                        status: `AUTO.dev loaded ${listings.length}${Option.getOrElse(
-                          Option.map(
-                            Option.fromNullishOr(
-                              responseWithFilter.response.total,
-                            ),
-                            (total) => ` / ${total}`,
-                          ),
-                          () => "",
-                        )}`,
-                      };
-                      return [listings, [snapshot]] as const;
-                    },
-                  ),
-                  Stream.prepend<ListingsSnapshot>([
-                    { listings: [], status: "Querying AUTO.dev API" },
-                  ]),
-                );
+          const cached = yield* cache.get(toCacheKey(params));
 
-              const getMarketCheckNextStart = (
-                start: number,
-                total: number | undefined,
-                listingCount: number,
-              ): Option.Option<number> =>
-                pipe(
-                  total,
-                  Option.fromNullishOr,
-                  Option.filter(() => listingCount >= MARKETCHECK_PAGE_SIZE),
-                  Option.filter((count) => start + listingCount < count),
-                  Option.map(() => start + MARKETCHECK_PAGE_SIZE),
-                );
+          const now = yield* Clock.currentTimeMillis;
 
-              const fetchMarketCheck = (blockedDealers: Set<string>) =>
-                Stream.paginate(0, (start) =>
-                  fetchFromMarketCheckPage(start, blockedDealers).pipe(
-                    Effect.map(
-                      (responseWithFilter) =>
-                        [
-                          [responseWithFilter],
-                          getMarketCheckNextStart(
-                            start,
-                            responseWithFilter.response.total,
-                            responseWithFilter.response.listings.length,
-                          ),
-                        ] as const,
-                    ),
-                  ),
-                ).pipe(
-                  Stream.mapAccum(
-                    () => [] as AutoDevListing[],
-                    (acc, responseWithFilter) => {
-                      const listings = Arr.appendAll(
-                        acc,
-                        responseWithFilter.filtered,
-                      );
-                      const snapshot: ListingsSnapshot = {
-                        listings,
-                        status: `MarketCheck loaded ${listings.length}${Option.getOrElse(
-                          Option.map(
-                            Option.fromNullishOr(
-                              responseWithFilter.response.total,
-                            ),
-                            (total) => ` / ${total}`,
-                          ),
-                          () => "",
-                        )}`,
-                      };
-                      return [listings, [snapshot]] as const;
-                    },
-                  ),
-                  Stream.prepend<ListingsSnapshot>([
-                    { listings: [], status: "Querying MarketCheck API" },
-                  ]),
-                );
+          const entry = pipe(
+            cached,
+            Option.filter((entry) => now - entry.timestamp < CACHE_TTL_MS),
+            Option.getOrUndefined,
+          );
 
-              const fetchFromProviders = (blockedDealers: Set<string>) =>
-                ProviderSelection.$match(
-                  selectProvider(autoDevApiKey, marketcheckApiKey),
-                  {
-                    Missing: () =>
-                      Stream.fail(
-                        new Error(
-                          "No API keys configured. Set AUTO_DEV_API_KEY or MARKETCHECK_API_KEY.",
-                        ),
-                      ),
-                    MarketCheck: () => fetchMarketCheck(blockedDealers),
-                    AutoDev: () =>
-                      fetchAutoDev(blockedDealers).pipe(
-                        Stream.catchIf(isAutoDevQuotaError, (error) =>
-                          Option.match(
-                            Option.fromNullishOr(marketcheckApiKey),
-                            {
-                              onNone: () =>
-                                Stream.fail(
-                                  new Error(
-                                    `Auto.dev quota/rate limit hit, but MARKETCHECK_API_KEY is not configured. ${formatError(error)}`,
-                                  ),
-                                ),
-                              onSome: () => fetchMarketCheck(blockedDealers),
-                            },
-                          ),
-                        ),
-                      ),
-                  },
-                ).pipe(
-                  Stream.tapSink(
-                    Sink.last<ListingsSnapshot>().pipe(
-                      Sink.mapEffect(
-                        Option.match({
-                          onNone: () => Effect.void,
-                          onSome: ({ listings }) =>
-                            Clock.currentTimeMillis.pipe(
-                              Effect.flatMap((timestamp) =>
-                                kv.set(
-                                  toCacheKey(params),
-                                  S.encodeSync(CachedListingsJson)({
-                                    timestamp,
-                                    listings,
-                                  }),
-                                ),
-                              ),
-                            ),
-                        }),
-                      ),
-                    ),
-                  ),
-                );
-
-              return Stream.unwrap(
-                Effect.gen(function* () {
-                  const storedBlockDealers = yield* loadBlockedDealers(fs);
-                  const mergedBlockDealers = pipe(
-                    storedBlockDealers,
-                    Arr.appendAll(normalizedBlockDealers),
-                    normalizeDealerNames,
-                  );
-                  const blockedDealers = new Set(mergedBlockDealers);
-                  yield* saveBlockedDealers(fs, mergedBlockDealers).pipe(
-                    Effect.orElseSucceed(() => undefined),
-                    Effect.when(
-                      Effect.succeed(normalizedBlockDealers.length > 0),
-                    ),
-                  );
-                  return yield* kv.get(cacheKey).pipe(
-                    Effect.flatMap(Effect.fromNullishOr),
-                    Effect.mapError(() => new Error("cache miss")),
-                    Effect.flatMap((data) =>
-                      Clock.currentTimeMillis.pipe(
-                        Effect.flatMap((currentTimeMillis) =>
-                          S.decodeUnknownEffect(
-                            S.fromJsonString(CachedListings),
-                          )(data).pipe(
-                            Effect.filterOrFail(
-                              (cache) =>
-                                currentTimeMillis - cache.timestamp <
-                                CACHE_TTL_MS,
-                              () => new Error("cache expired"),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Effect.map((cache) => {
-                      const snapshot: ListingsSnapshot = {
-                        listings: filterResponse(blockedDealers)(
-                          cache.listings,
-                        ),
-                        status: "Loaded from cache",
-                      };
-                      return Stream.make(snapshot);
-                    }),
-                    Effect.orElseSucceed(() =>
-                      fetchFromProviders(blockedDealers),
-                    ),
-                  );
+          const preparation: SearchPreparation = Match.value({
+            entry,
+            configured: Option.isSome(configured),
+          }).pipe(
+            Match.when(
+              { entry: Match.defined, configured: false },
+              ({ entry }) =>
+                SearchPreparation.cases.CacheOffered.make({
+                  search,
+                  timestamp: entry.timestamp,
+                  snapshot: cachedSnapshot(search, entry),
                 }),
-              );
-            },
-            listBlockedDealers: () => loadBlockedDealers(fs),
-            addBlockedDealers: (blockDealers: readonly string[]) =>
-              Effect.gen(function* () {
-                const normalizedBlockDealers =
-                  normalizeDealerNames(blockDealers);
-                const stored = yield* loadBlockedDealers(fs);
-                const merged = pipe(
-                  stored,
-                  Arr.appendAll(normalizedBlockDealers),
-                  normalizeDealerNames,
-                );
-                yield* saveBlockedDealers(fs, merged);
-                return merged;
-              }),
-            removeBlockedDealers: (blockDealers: readonly string[]) =>
-              Effect.gen(function* () {
-                const normalizedBlockDealers =
-                  normalizeDealerNames(blockDealers);
-                const removeSet = new Set(normalizedBlockDealers);
-                const stored = yield* loadBlockedDealers(fs);
-                const remaining = normalizeDealerNames(
-                  pipe(
-                    stored,
-                    Arr.filter((dealer) => !removeSet.has(dealer)),
-                  ),
-                );
-                yield* saveBlockedDealers(fs, remaining);
-                return remaining;
-              }),
-            clearBlockedDealers: () =>
-              Effect.gen(function* () {
-                yield* saveBlockedDealers(fs, []);
-                return [];
-              }),
-          };
+            ),
+
+            Match.when(
+              { entry: Match.defined, configured: true },
+              ({ entry }) =>
+                SearchPreparation.cases.Cached.make({
+                  snapshot: cachedSnapshot(search, entry),
+                }),
+            ),
+
+            Match.when({ configured: true }, () =>
+              SearchPreparation.cases.LiveReady.make({ search }),
+            ),
+
+            Match.orElse(() =>
+              SearchPreparation.cases.ProviderRequired.make({ search }),
+            ),
+          );
+
+          return preparation;
         },
-      ),
-    ),
+        Effect.catch(() =>
+          Effect.succeed(
+            SearchPreparation.cases.PreparationFailed.make({
+              reason:
+                "Could not read the listings cache. No API request was made.",
+            }),
+          ),
+        ),
+      );
+
+      /**
+       * The persistSnapshot helper timestamps the final eligible records
+       * when the live search completes. A failed cache write fails the
+       * listing stream so the caller can report that failure.
+       */
+      const persistSnapshot = Effect.fn("ListingsService.persistSnapshot")(
+        function* (params: SearchParams, snapshot: ListingsSnapshot) {
+          const timestamp = yield* Clock.currentTimeMillis;
+
+          const entry: CachedListings = {
+            timestamp,
+            listings: snapshot.listings,
+          };
+
+          yield* cache.set(toCacheKey(params), entry);
+        },
+      );
+
+      /**
+       * The searchLive method accepts a prepared request and an explicit
+       * provider selection. Auto.dev quota exhaustion switches to MarketCheck
+       * only when its credential is configured. A completed provider stream
+       * saves its final matching records for a later cache search.
+       */
+      const searchLive = (
+        search: PreparedSearch,
+        selection: ProviderSelection,
+      ) => {
+        const provider = ProviderSelection.match(selection, {
+          Configured: () => configured,
+          AutoDev: (credential) => Option.some(credential),
+          MarketCheck: (credential) => Option.some(credential),
+        });
+
+        const recordRaw = Option.isSome(configured);
+
+        const snapshots = Match.value(provider).pipe(
+          Match.when(
+            { _tag: "Some", value: { _tag: "MarketCheck" } },
+            ({ value: { apiKey } }) =>
+              fetchMarketCheck(search, apiKey, http, fs, recordRaw).pipe(
+                Stream.mapError(
+                  () =>
+                    new Error(
+                      "MarketCheck request failed. Check your key and connection.",
+                    ),
+                ),
+              ),
+          ),
+
+          Match.when(
+            { _tag: "Some", value: { _tag: "AutoDev" } },
+            ({ value: { apiKey } }) =>
+              fetchAutoDev(search, apiKey, marketCheckKey, http, fs, recordRaw),
+          ),
+
+          Match.orElse(() =>
+            Stream.fail(
+              new Error(
+                "No API keys configured. Set AUTO_DEV_API_KEY or MARKETCHECK_API_KEY.",
+              ),
+            ),
+          ),
+        );
+
+        // Sink.last receives the final snapshot of the provider stream.
+        // Stream.tapSink (effect/src/Stream.ts) includes cache-write failure
+        // in the same stream so the caller retains the records already shown.
+        const persistFinalSnapshot = Sink.last<ListingsSnapshot>().pipe(
+          Sink.mapEffect(
+            Option.match({
+              onNone: () => Effect.void,
+              onSome: (snapshot) => persistSnapshot(search.params, snapshot),
+            }),
+          ),
+        );
+
+        return snapshots.pipe(Stream.tapSink(persistFinalSnapshot));
+      };
+
+      /**
+       * The addBlockedDealers method persists the expanded exclusion list
+       * and returns the normalized rules after the write succeeds. A file
+       * write failure is returned to the caller.
+       */
+      const addBlockedDealers = Effect.fn("ListingsService.addBlockedDealers")(
+        function* (dealers: readonly string[]) {
+          const merged = pipe(
+            yield* listBlockedDealers(),
+            Arr.appendAll(dealers),
+            normalizeDealerNames,
+          );
+
+          yield* saveBlockedDealers(merged);
+
+          return merged;
+        },
+      );
+
+      /**
+       * The removeBlockedDealers method persists the remaining rules after
+       * excluding the requested names. Name matching uses the saved list's
+       * normalization. A file write failure is returned to the caller.
+       */
+      const removeBlockedDealers = Effect.fn(
+        "ListingsService.removeBlockedDealers",
+      )(function* (dealers: readonly string[]) {
+        const removed = new Set(normalizeDealerNames(dealers));
+
+        const remaining = pipe(
+          yield* listBlockedDealers(),
+          Arr.filter((dealer) => !removed.has(dealer)),
+          normalizeDealerNames,
+        );
+
+        yield* saveBlockedDealers(remaining);
+
+        return remaining;
+      });
+
+      /**
+       * The clearBlockedDealers method persists an empty list. A subsequent
+       * search will begin without saved dealer exclusions. A file write
+       * failure is returned to the caller.
+       */
+      const clearBlockedDealers = Effect.fn(
+        "ListingsService.clearBlockedDealers",
+      )(function* () {
+        yield* saveBlockedDealers([]);
+
+        return [] as string[];
+      });
+
+      return {
+        prepareSearch,
+        searchLive,
+        listBlockedDealers,
+        addBlockedDealers,
+        removeBlockedDealers,
+        clearBlockedDealers,
+      };
+    }),
   },
 ) {
-  static readonly layer = Layer.effect(this, this.make).pipe(
+  /**
+   * The ListingsService.layer value constructs the service with the application's file
+   * system, HTTP client and disk cache. Its command consumers share this
+   * instance when the application provides the layer.
+   *
+   * @see effect/ai-docs/src/01_effect/03_services/20_layer-composition.ts
+   */
+  static readonly layer = Layer.effect(
+    ListingsService,
+    ListingsService.make,
+  ).pipe(
     Layer.provide(
       Layer.mergeAll(
         KeyValueStore.layerFileSystem("./cache").pipe(
@@ -821,3 +390,9 @@ export class ListingsService extends Context.Service<ListingsService>()(
     ),
   );
 }
+
+/**
+ * The ListingsServiceApi type is inferred from the service implementation.
+ * Consumers can supply a test layer with the same public operation contracts.
+ */
+export type ListingsServiceApi = Context.Service.Shape<typeof ListingsService>;

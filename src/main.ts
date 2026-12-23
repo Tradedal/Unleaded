@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --experimental-ffi
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -11,24 +11,21 @@ import {
   pipe,
   Schema as S,
 } from "effect";
-import {
-  Argument as Args,
-  Command,
-  Flag as Options,
-  Prompt,
-} from "effect/unstable/cli";
-import * as AtomRegistry from "effect/unstable/reactivity/AtomRegistry";
+import { Argument as Args, Command, Flag as Options } from "effect/cli";
+import type { SearchParams } from "./domain/listingSearch.js";
 import { ListingsService } from "./services/ListingsService.js";
 import { renderApp } from "./ui/App.js";
-import { listingsLoadAtom } from "./ui/atoms.js";
+import { LoadListings, PrepareSearch } from "./ui/searchCommands.js";
 
 const parseBlockDealerArg = (value: string): readonly string[] => {
   const trimmed = value.trim();
+
   return Match.value({
     empty: trimmed.length === 0,
     json: trimmed.startsWith("[") && trimmed.endsWith("]"),
   }).pipe(
     Match.when({ empty: true }, () => []),
+
     Match.when({ json: true }, () =>
       pipe(
         trimmed,
@@ -36,6 +33,7 @@ const parseBlockDealerArg = (value: string): readonly string[] => {
         Option.getOrElse(() => [trimmed]),
       ),
     ),
+
     Match.orElse(() => [trimmed]),
   );
 };
@@ -51,6 +49,7 @@ const normalizeBlockDealers = (values: readonly string[]): string[] =>
 
 const parseYearRange = (yearRange: string) => {
   const trimmed = yearRange.trim();
+
   return pipe(
     trimmed.match(/^(\d{4})-(\d{4})$/),
     Effect.fromNullishOr,
@@ -71,25 +70,27 @@ const parseYearRange = (yearRange: string) => {
   );
 };
 
-const printBlockedDealers = (blockedDealers: readonly string[]) =>
-  Match.value(blockedDealers).pipe(
-    Match.when(
-      (dealers) => dealers.length === 0,
-      () => Effect.log("No blocked dealers configured."),
-    ),
-    Match.orElse((dealers) =>
-      pipe(
-        Effect.log("Blocked dealers:"),
-        Effect.andThen(
-          Effect.forEach(dealers, (dealer) => Effect.log(`- ${dealer}`), {
-            discard: true,
-          }),
-        ),
-      ),
-    ),
+/**
+ * The printBlockedDealers function reports the stored rules after a dealer
+ * command succeeds. An empty list tells the user that subsequent searches
+ * have no saved dealer exclusions.
+ */
+const printBlockedDealers = Effect.fnUntraced(function* (
+  blockedDealers: readonly string[],
+) {
+  const heading = Match.value(blockedDealers.length).pipe(
+    Match.when(0, () => "No blocked dealers configured."),
+    Match.orElse(() => "Blocked dealers:"),
   );
 
-const runSearch = ({
+  yield* Effect.log(heading);
+
+  yield* Effect.forEach(blockedDealers, (dealer) => Effect.log(`- ${dealer}`), {
+    discard: true,
+  });
+});
+
+const runSearch = Effect.fn("Unleaded.search")(function* ({
   zip,
   brand,
   model,
@@ -111,44 +112,33 @@ const runSearch = ({
   state: string;
   blockDealer: readonly string[];
   yearRange: string;
-}) =>
-  Effect.gen(function* () {
-    const validatedYearRange = yield* parseYearRange(yearRange);
-    const hasStateFilter = state.trim().length > 0;
-    const resolvedZip = yield* Option.match(zip, {
-      onNone: () =>
-        Match.value(hasStateFilter).pipe(
-          Match.when(true, () => Effect.succeed("")),
-          Match.orElse(() => Prompt.text({ message: "Enter zip (required)" })),
-        ),
-      onSome: Effect.succeed,
-    });
-    const registry = AtomRegistry.make();
-    const service = yield* ListingsService;
-    registry.set(
-      listingsLoadAtom,
-      service.fetch({
-        zip: resolvedZip,
-        distance: Math.max(distance, 1),
-        engine: Option.getOrUndefined(engine),
-        brand: Option.getOrUndefined(brand),
-        model: Option.getOrUndefined(model),
-        milesRange,
-        priceRange,
-        state,
-        blockDealers: normalizeBlockDealers(blockDealer),
-        yearRange: validatedYearRange,
-      }),
-    );
-    yield* renderApp(registry);
-  });
+}) {
+  const validatedYearRange = yield* parseYearRange(yearRange);
 
-const blockedDealersArg = Args.string("dealer").pipe(Args.variadic());
+  const params: SearchParams = {
+    zip: Option.getOrElse(zip, () => ""),
+    distance: Math.max(distance, 1),
+    engine: Option.getOrUndefined(engine),
+    brand: Option.getOrUndefined(brand),
+    model: Option.getOrUndefined(model),
+    milesRange,
+    priceRange,
+    state,
+    blockDealers: normalizeBlockDealers(blockDealer),
+    yearRange: validatedYearRange,
+  };
+
+  yield* renderApp(params, Option.isNone(zip) && state.trim().length === 0);
+});
+
+const blockedDealersArg = Args.String("dealer").pipe(Args.variadic());
 
 const blockListCommand = Command.make("list", {}, () =>
   Effect.gen(function* () {
     const service = yield* ListingsService;
+
     const blocked = yield* service.listBlockedDealers();
+
     yield* printBlockedDealers(blocked);
   }),
 );
@@ -159,9 +149,11 @@ const blockAddCommand = Command.make(
   ({ dealer }) =>
     Effect.gen(function* () {
       const service = yield* ListingsService;
+
       const blocked = yield* service.addBlockedDealers(
         normalizeBlockDealers(dealer),
       );
+
       yield* printBlockedDealers(blocked);
     }),
 );
@@ -172,9 +164,11 @@ const blockRemoveCommand = Command.make(
   ({ dealer }) =>
     Effect.gen(function* () {
       const service = yield* ListingsService;
+
       const blocked = yield* service.removeBlockedDealers(
         normalizeBlockDealers(dealer),
       );
+
       yield* printBlockedDealers(blocked);
     }),
 );
@@ -182,36 +176,27 @@ const blockRemoveCommand = Command.make(
 const blockClearCommand = Command.make("clear", {}, () =>
   Effect.gen(function* () {
     const service = yield* ListingsService;
+
     const blocked = yield* service.clearBlockedDealers();
+
     yield* printBlockedDealers(blocked);
   }),
 );
 
-const blockCommand = Command.make("block", {}, () =>
-  Effect.log("Use `unleaded block list|add|remove|clear`"),
-).pipe(
-  Command.withSubcommands([
-    blockListCommand,
-    blockAddCommand,
-    blockRemoveCommand,
-    blockClearCommand,
-  ]),
-);
-
-const command = Command.make(
+Command.make(
   "unleaded",
   {
-    zip: Options.string("zip").pipe(
+    zip: Options.String("zip").pipe(
       Options.withAlias("z"),
       Options.withDescription("Zip code for search location"),
       Options.optional,
     ),
-    brand: Options.string("brand").pipe(
+    brand: Options.String("brand").pipe(
       Options.withAlias("b"),
       Options.withDescription("Brand/make name (e.g., Hyundai, Tesla)"),
       Options.optional,
     ),
-    model: Options.string("model")
+    model: Options.String("model")
       .pipe(
         Options.withAlias("m"),
         Options.withDescription(
@@ -219,36 +204,36 @@ const command = Command.make(
         ),
       )
       .pipe(Options.optional),
-    distance: Options.integer("distance").pipe(
+    distance: Options.Int("distance").pipe(
       Options.withAlias("d"),
       Options.withDescription("Search radius in miles"),
       Options.withDefault(50),
     ),
-    engine: Options.string("engine").pipe(
+    engine: Options.String("engine").pipe(
       Options.withAlias("e"),
       Options.withDescription(
         "Engine type filter (for example: electric, hybrid, gas)",
       ),
       Options.optional,
     ),
-    milesRange: Options.string("milesRange").pipe(
+    milesRange: Options.String("milesRange").pipe(
       Options.withAlias("M"),
       Options.withDescription("Miles range filter (e.g., 0-25100)"),
       Options.withDefault("0-25100"),
     ),
-    priceRange: Options.string("priceRange").pipe(
+    priceRange: Options.String("priceRange").pipe(
       Options.withAlias("P"),
       Options.withDescription("Price range filter (e.g., 0-50000)"),
       Options.withDefault("0-50000"),
     ),
-    state: Options.string("state").pipe(
+    state: Options.String("state").pipe(
       Options.withAlias("s"),
       Options.withDescription(
         "State where vehicle is located (e.g., CA). Use with no zip for state-wide search.",
       ),
       Options.withDefault(""),
     ),
-    blockDealer: Options.string("blockDealer")
+    blockDealer: Options.String("blockDealer")
       .pipe(
         Options.withAlias("block-dealer"),
         Options.withDescription(
@@ -256,17 +241,34 @@ const command = Command.make(
         ),
       )
       .pipe(Options.atMost(Number.MAX_SAFE_INTEGER)),
-    yearRange: Options.string("yearRange").pipe(
+    yearRange: Options.String("yearRange").pipe(
       Options.withAlias("Y"),
       Options.withDescription("Year range filter (e.g., 2023-2026)"),
       Options.withDefault("2023-2026"),
     ),
   },
   runSearch,
-).pipe(Command.withSubcommands([blockCommand]));
-
-const MainLayer = Layer.mergeAll(ListingsService.layer, NodeServices.layer);
-
-NodeRuntime.runMain(
-  Command.run(command, { version: "0.1.0" }).pipe(Effect.provide(MainLayer)),
+).pipe(
+  Command.withSubcommands([
+    Command.make("block", {}, () =>
+      Effect.log("Use `unleaded block list|add|remove|clear`"),
+    ).pipe(
+      Command.withSubcommands([
+        blockListCommand,
+        blockAddCommand,
+        blockRemoveCommand,
+        blockClearCommand,
+      ]),
+    ),
+  ]),
+  Command.run({ version: "0.1.0" }),
+  Effect.provide(
+    Layer.mergeAll(
+      Layer.mergeAll(PrepareSearch.layer, LoadListings.layer).pipe(
+        Layer.provideMerge(ListingsService.layer),
+      ),
+      NodeServices.layer,
+    ),
+  ),
+  NodeRuntime.runMain,
 );
