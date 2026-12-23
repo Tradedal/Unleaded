@@ -51,13 +51,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Install Specific Yarn Version
-        run: corepack enable && corepack prepare yarn@4.10.3 --activate
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 24.11.1
+          node-version: 26.4.0
           package-manager-cache: false
+      - name: Enable Yarn
+        run: npm install -g corepack && corepack enable
       - name: Install dependencies
         run: yarn install --immutable
       - name: Compile
@@ -82,13 +82,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Install Specific Yarn Version
-        run: corepack enable && corepack prepare yarn@4.10.3 --activate
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 24.11.1
+          node-version: 26.4.0
           package-manager-cache: false
+      - name: Enable Yarn
+        run: npm install -g corepack && corepack enable
       - name: Install dependencies
         run: yarn install --immutable
       - name: Compile

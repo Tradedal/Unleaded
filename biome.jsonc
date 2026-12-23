@@ -1,18 +1,17 @@
 {
   "root": true,
   "extends": [
-    "@catenarycloud/linteffect"
+    "linteffect/core"
   ],
   "assist": {
     "enabled": true,
     "actions": {
-      "recommended": false
+      "preset": "none"
     }
   },
   "files": {
     "includes": [
       "src/**/*.ts",
-      "src/**/*.tsx",
       ".projenrc.ts"
     ],
     "ignoreUnknown": false
@@ -30,7 +29,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "style": {
         "useConst": "error"
       }

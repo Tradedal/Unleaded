@@ -7,7 +7,7 @@ Linting enforces explicit, declarative flows and catches fragile patterns early.
 This repo uses single-package checks in:
 
 - `design/testing-spec.md` for test scope/quality,
-- `tsconfig.json` / `node_modules/@effect/language-service` + `@catenarycloud/linteffect` for Effect diagnostics,
+- `tsconfig.json` / `node_modules/@effect/language-service` + `linteffect/core` for Effect diagnostics,
 - `@biomejs/biome` for style and local correctness checks.
 
 ### Rewrite method
@@ -40,9 +40,9 @@ Run one pass; keep scope tight to touched files.
 
 Effect/TypeScript gate:
 
-- `./node_modules/.bin/tsgo -p tsconfig.json --noEmit`
+- `./node_modules/.bin/effect-tsgo tsc -p tsconfig.json --noEmit`
 
-Fallback when tsgo is not usable:
+Fallback when effect-tsgo is not usable:
 
 - `./node_modules/.bin/tsc -p tsconfig.json --noEmit`
 
@@ -52,7 +52,7 @@ Use workspace-local diagnostics when lint/tsgo output needs context:
 
 - `./node_modules/.bin/effect-language-service diagnostics --file <absolute-file-path> --format text --severity error,warning`
 
-Use this as context before changes; always finish with tsgo/jest checks relevant to the edited scope.
+Use this as context before changes; always finish with TypeScript/Vitest checks relevant to the edited scope.
 
 ### Completion criteria
 
