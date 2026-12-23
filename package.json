@@ -1,5 +1,5 @@
 {
-  "name": "@tradedal/unleaded",
+  "name": "unleaded",
   "description": "Fast, keyboard-driven CLI search for used-car listings.",
   "repository": {
     "type": "git",

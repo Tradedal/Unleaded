@@ -56,7 +56,7 @@ const effectLanguageServicePlugin = {
 const project = new typescript.TypeScriptAppProject({
   defaultReleaseBranch: "master",
   name: "Unleaded",
-  packageName: "@tradedal/unleaded",
+  packageName: "unleaded",
   description: "Fast, keyboard-driven CLI search for used-car listings.",
   authorName: "Roman Naumenko",
   authorUrl: "https://www.tradedal.com",
@@ -442,7 +442,7 @@ const devReleasePleaseConfig = {
       "bump-patch-for-minor-pre-major": true,
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
-      "package-name": "@tradedal/unleaded",
+      "package-name": project.package.packageName,
       prerelease: true,
       "prerelease-type": "dev",
       "release-type": "node",
