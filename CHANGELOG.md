@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/Tradedal/Unleaded/compare/v0.1.6...v0.1.7) (2026-12-23)
+
+
+### Bug Fixes
+
+* clarify used-car search setup and update npm keywords ([#27](https://github.com/Tradedal/Unleaded/issues/27)) ([f0d305e](https://github.com/Tradedal/Unleaded/commit/f0d305e9d57ab5930a9b6bf623bbcfbc3de94747))
+
 ## [0.1.6](https://github.com/Tradedal/Unleaded/compare/v0.1.5...v0.1.6) (2026-12-23)
 
 
