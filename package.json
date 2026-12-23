@@ -53,10 +53,13 @@
     "web-tree-sitter": "0.25.10"
   },
   "keywords": [
-    "cars",
+    "used-cars",
+    "car-search",
     "cli",
-    "listings",
-    "terminal"
+    "tui",
+    "auto-dev",
+    "marketcheck",
+    "effect-ui"
   ],
   "engines": {
     "node": ">= 26.4.0"
