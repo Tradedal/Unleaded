@@ -1,47 +1,56 @@
 # Unleaded
 
-Unleaded is a terminal interface for searching live used-car listings from [auto.dev](https://www.auto.dev/) and [MarketCheck](https://www.marketcheck.com/).
+Unleaded is a fast, open-source CLI for used-car shopping. Compare live listings in your terminal without scrolling through pages of ads.
 
-![Unleaded terminal UI](./media/unleaded.gif)
+![Filtering and sorting used cars in the terminal](./media/unleaded.gif)
 
-## Install
+## Find cars in your budget
 
-Use Node.js 26.4.0 or newer. The CLI enables experimental FFI for OpenTUI when launched through its executable.
+Set a price range, mileage limit and search radius. Unleaded puts matching cars in one table you can filter and sort instantly without using another search.
 
-```bash
-npm install --global @tradedal/unleaded
-```
+- Filter by make, model, minimum year, fuel type or body style. Press `o` for certified pre-owned cars only.
+- Sort by price (`p`), mileage (`m`), year (`y`) or date listed (`l`).
+- Check the number of reported accidents and owners. Each row links to a VIN search and, when available, the dealer's listing, a photo and a history report.
 
-## Configure API access
+![Search, filter, sort and navigation shortcuts](./media/controls.png)
 
-Set one or both provider keys:
+## Get started
 
-```bash
-export AUTO_DEV_API_KEY=your-key
-export MARKETCHECK_API_KEY=your-key
-```
-
-## Search
+With Node.js 26.4.0 or newer, run:
 
 ```bash
-unleaded -z 90089 -d 100 -e Electric -b Hyundai -m Ioniq
+npm install @tradedal/unleaded
+npx unleaded
 ```
 
-Use `--state CA` without a ZIP for a statewide search. Run `unleaded --help` to list all search options.
+A free account with [Auto.dev](https://www.auto.dev/pricing) or [MarketCheck](https://developers.marketcheck.com/pricing) gives you a set number of searches each month. When prompted, paste the API key from your account.
 
-## Terminal controls
+<details>
+<summary>Use both services</summary>
 
-The control bar lists the available shortcuts. Listing rows include links to the vehicle page, image, history report, and VIN search when the provider supplies them.
+Set `AUTO_DEV_API_KEY` and `MARKETCHECK_API_KEY` in your shell. Unleaded switches to MarketCheck when you reach Auto.dev's limit.
 
-![Controls](./media/controls.png)
+</details>
+
+## Example: cars up to $15,000
+
+Search within 100 miles of ZIP code 90089 for model years 2018 through 2026 with up to 80,000 miles:
+
+```bash
+npx unleaded -z 90089 -d 100 -P 0-15000 -M 0-80000 -Y 2018-2026
+```
+
+To search all of California, replace `-z 90089 -d 100` with `--state CA`. Run `npx unleaded --help` for all options.
 
 ## Block dealers
 
+Blocked dealers stay hidden in future searches from the same folder.
+
 ```bash
-unleaded block add "Example Motors"
-unleaded block list
-unleaded block remove "Example Motors"
-unleaded block clear
+npx unleaded block add "Example Motors"
+npx unleaded block list
+npx unleaded block remove "Example Motors"
+npx unleaded block clear
 ```
 
 ## Development
@@ -51,10 +60,8 @@ yarn install
 node --experimental-ffi src/main.ts
 ```
 
-Run `yarn compile` to build the package and `yarn check` to run lint, type checks, and tests.
+Build with `yarn compile`. Run `yarn check` for lint, type checks and tests.
 
-The CLI uses TypeScript, Effect UI, and OpenTUI. It is licensed under [Apache 2.0](./LICENSE).
+Unleaded uses TypeScript, Effect, Effect UI and OpenTUI. See the [development guide](./design/development-workflow.md) for setup, testing and releases.
 
-## Maintainers
-
-Unleaded is maintained by [Tradedal](https://tradedal.com/), which develops financial research software and open-source tools.
+[Tradedal](https://tradedal.com/) maintains Unleaded under the [Apache 2.0 license](./LICENSE).
