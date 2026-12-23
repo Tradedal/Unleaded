@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4-dev.4](https://github.com/Tradedal/Unleaded/compare/v0.1.4-dev.3...v0.1.4-dev.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* clarify used-car search setup and update npm keywords ([#26](https://github.com/Tradedal/Unleaded/issues/26)) ([f4eaf36](https://github.com/Tradedal/Unleaded/commit/f4eaf360bb05dcac7fcc9df15e75d8652789f66a))
+* refine terminal controls and direct CLI startup ([#22](https://github.com/Tradedal/Unleaded/issues/22)) ([22587de](https://github.com/Tradedal/Unleaded/commit/22587deb27ae1d0251aba757b9faf21f947b8e85))
+
 ## [0.1.4-dev.3](https://github.com/Tradedal/Unleaded/compare/v0.1.4-dev.2...v0.1.4-dev.3) (2026-12-23)
 
 
