@@ -19,7 +19,7 @@ Set a price range, mileage limit and search radius. Unleaded puts matching cars 
 With Node.js 26.4.0 or newer, run:
 
 ```bash
-npm install @tradedal/unleaded
+npm install unleaded
 npx unleaded
 ```
 
