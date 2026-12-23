@@ -1,5 +1,5 @@
 import { Match, Option, Order, Array as A, pipe, Schema } from "effect";
-import type { AutoDevListing } from "../schema.js";
+import type { AutoDevListing } from "../schema.ts";
 
 /**
  * The SortKey schema identifies the listing field chosen for ordering. The

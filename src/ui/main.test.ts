@@ -1,18 +1,18 @@
 import { OpenTuiTest } from "@effect/ui-opentui/testing";
 import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect";
 import { expect, it } from "vitest";
-import { AutoDevListing } from "../schema.js";
+import { AutoDevListing } from "../schema.ts";
 import {
   SearchPreparation,
   type ListingsSnapshot,
   type SearchParams,
-} from "../domain/listingSearch.js";
-import { App } from "./App.js";
+} from "../domain/listingSearch.ts";
+import { App } from "./App.ts";
 import {
   LoadListings,
   PrepareSearch,
   SearchProgress,
-} from "./searchCommands.js";
+} from "./searchCommands.ts";
 
 const listing = (vin: string, make: string, model: string, price: number) =>
   Schema.decodeUnknownSync(AutoDevListing)({
@@ -164,8 +164,27 @@ it("keeps controls usable on resize and the filtered listing visible when a refr
     expect(narrow).toContain("Mustang");
     expect(narrow).toContain("$40000");
 
-    yield* app.resize(120, 24);
-    expect(yield* app.render).toMatch(/^SORT +│ NAV/m);
+    yield* app.resize(136, 24);
+    const wrapped = (yield* app.render).split("\n");
+    const searchRow = wrapped.findIndex((line) => line.startsWith("SEARCH"));
+    const sortRow = wrapped.findIndex((line) => line.startsWith("SORT"));
+
+    expect(wrapped[searchRow].match(/│/g)).toHaveLength(1);
+    expect(wrapped[sortRow].match(/│/g)).toHaveLength(1);
+    expect(wrapped[searchRow].indexOf("FILTERS")).toBe(
+      wrapped[sortRow].indexOf("NAV"),
+    );
+    expect(wrapped[sortRow - 1].trim()).toBe("");
+
+    const filterKeys = wrapped[searchRow + 1];
+    const sortKeys = wrapped[sortRow + 1];
+
+    expect(filterKeys.indexOf("[f]model") - filterKeys.indexOf("[B]rand")).toBe(
+      "[B]rand".length + 2,
+    );
+    expect(sortKeys.indexOf("[m]iles") - sortKeys.indexOf("[p]rice")).toBe(
+      "[p]rice".length + 2,
+    );
 
     yield* app.resize(40, 10);
     yield* Queue.offer(

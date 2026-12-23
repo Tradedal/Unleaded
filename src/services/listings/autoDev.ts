@@ -12,8 +12,8 @@ import { type HttpClient, HttpClientRequest, UrlParams } from "effect/http";
 import type {
   ListingsSnapshot,
   PreparedSearch,
-} from "../../domain/listingSearch.js";
-import { ApiResponse } from "../../schema.js";
+} from "../../domain/listingSearch.ts";
+import { ApiResponse } from "../../schema.ts";
 import {
   ApiRequestError,
   providerLocation,
@@ -22,8 +22,8 @@ import {
   providerSnapshots,
   providerYearRange,
   readProviderResponse,
-} from "./providerRequest.js";
-import { fetchMarketCheck } from "./marketCheck.js";
+} from "./providerRequest.ts";
+import { fetchMarketCheck } from "./marketCheck.ts";
 
 const BASE_URL = "https://api.auto.dev/listings";
 const PAGE_SIZE = 100;

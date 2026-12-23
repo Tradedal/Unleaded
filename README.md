@@ -48,9 +48,10 @@ unleaded block clear
 
 ```bash
 yarn install
-yarn compile
-yarn test
+node --experimental-ffi src/main.ts
 ```
+
+Run `yarn compile` to build the package and `yarn check` to run lint, type checks, and tests.
 
 The CLI uses TypeScript, Effect UI, and OpenTUI. It is licensed under [Apache 2.0](./LICENSE).
 

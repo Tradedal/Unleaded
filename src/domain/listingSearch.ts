@@ -1,5 +1,5 @@
 import { Array as Arr, Match, Option, pipe, Schema as S } from "effect";
-import { AutoDevListing } from "../schema.js";
+import { AutoDevListing } from "../schema.ts";
 
 const ApiKey = S.Redacted(S.String, { disallowJsonEncode: true });
 

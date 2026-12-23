@@ -15,8 +15,8 @@ import {
   SortKey,
   SortDir,
   sortListings,
-} from "../domain/sorting.js";
-import type { AutoDevListing } from "../schema.js";
+} from "../domain/sorting.ts";
+import type { AutoDevListing } from "../schema.ts";
 
 /**
  * The Filter schema identifies the available filter selectors so typing and

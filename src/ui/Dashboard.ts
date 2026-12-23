@@ -5,7 +5,7 @@ import {
 } from "@effect/ui-opentui";
 import { Array as Arr, Match, Schema } from "effect";
 import { Component, type Subscription } from "effect/ui";
-import { ListingsData } from "./listingsData.js";
+import { ListingsData } from "./listingsData.ts";
 import {
   Editor,
   Message,
@@ -14,10 +14,10 @@ import {
   initialModel,
   matchingChoices,
   totalPages,
-} from "./dashboardModel.js";
-import { dashboardView } from "./dashboardView.js";
-import { listingsTable, scrollListings } from "./listingScroll.js";
-import type { AutoDevListing } from "../schema.js";
+} from "./dashboardModel.ts";
+import { dashboardView } from "./dashboardView.ts";
+import { listingsTable, scrollListings } from "./listingScroll.ts";
+import type { AutoDevListing } from "../schema.ts";
 
 const resetScroll = OpenTuiCommand.scrollTo(
   listingsTable,

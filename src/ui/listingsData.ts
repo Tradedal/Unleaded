@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { ListingsSnapshot } from "../domain/listingSearch.js";
+import { ListingsSnapshot } from "../domain/listingSearch.ts";
 
 /**
  * The ListingsData schema associates the most recent snapshot with loading,

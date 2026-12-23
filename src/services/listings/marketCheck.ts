@@ -13,8 +13,8 @@ import {
   normalizeEngineFilter,
   type ListingsSnapshot,
   type PreparedSearch,
-} from "../../domain/listingSearch.js";
-import { MarketCheckResponse } from "../../schema.js";
+} from "../../domain/listingSearch.ts";
+import { MarketCheckResponse } from "../../schema.ts";
 import {
   providerLocation,
   providerModelQuery,
@@ -22,7 +22,7 @@ import {
   providerSnapshots,
   providerYearRange,
   readProviderResponse,
-} from "./providerRequest.js";
+} from "./providerRequest.ts";
 
 const BASE_URL = "https://api.marketcheck.com/v2/search/car/active";
 const PAGE_SIZE = 50;
