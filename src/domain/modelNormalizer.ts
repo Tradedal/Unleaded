@@ -122,6 +122,11 @@ const normalizeWithRule = (value: string): string =>
     },
   );
 
+/**
+ * The normalizeModelName function maps provider model variants to common
+ * dashboard labels. Excluded models return an empty name so the selector
+ * omits them from its available options.
+ */
 export const normalizeModelName = (value: string): string => {
   const trimmed = value.trim();
 
@@ -135,11 +140,20 @@ const modelQueryFamilies: Record<string, readonly string[]> = {
   Ioniq: ["Ioniq 5", "Ioniq 6", "Ioniq 9"],
 };
 
+/**
+ * The resolveModelQuery function expands a recognized model family into the
+ * individual model names sent in provider searches.
+ */
 export const resolveModelQuery = (value: string): readonly string[] => {
   const normalizedValue = normalizeModelName(value);
+
   return modelQueryFamilies[normalizedValue] ?? [normalizedValue];
 };
 
+/**
+ * The NormalizedModelName schema accepts a provider's text or numeric model
+ * name and applies the same normalization used by model queries.
+ */
 export const NormalizedModelName = S.Union([S.String, S.Number]).pipe(
   S.decodeTo(
     S.String,

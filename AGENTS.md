@@ -25,6 +25,8 @@ Avoid possession-style ('owns') and edge-jargon ('boundary') wording across all 
 
 ## Fragmented Coding Guardrail
 
+Separate logical steps with blank lines. Apply the [code layout rules](docs/development/code-documentation.md#code-layout) within methods and between declarations.
+
 Prohibited patterns: pre-staging, consts soup, unrelated local cosnts scatter, excessive helpering and wrapping.
 
 Effect logic belongs in continuous, visible blocks. The reader should see the data flow, validation, control path, and final Effect where the work occurs.
@@ -98,6 +100,16 @@ Never introduce defensive branches, fallback payloads, or speculative states to 
 
 ## Repository Docs
 
+Read the [code documentation contract](docs/development/code-documentation.md) and [plain English guide](docs/development/unslop.md) before editing source comments or service APIs.
+
+Follow the [development workflow](design/development-workflow.md) in the active worktree. Before recommending a commit or integration, apply the [shared review](design/be-review.md#shared-review) and the checks for each affected area:
+
+- [Services and CLI commands](design/be-review.md)
+- [Terminal UI](design/fe-review.md), including changes to data or copy that affect the rendered screen
+- [Documentation](design/review-docs.md)
+
+Report failed and blocked checks separately from passing automated checks. A review request alone does not authorize staging or committing.
+
 Use these guides for validation and implementation rules:
 
 - `design/testing-spec.md`
@@ -105,6 +117,6 @@ Use these guides for validation and implementation rules:
 
 For this repo, testing and lint validation is single-package:
 
-- `./node_modules/.bin/tsgo -p tsconfig.json --noEmit`
+- `./node_modules/.bin/effect-tsgo tsc -p tsconfig.json --noEmit`
 - `./node_modules/.bin/biome lint ...`
 - `./node_modules/.bin/vitest run`

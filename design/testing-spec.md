@@ -48,10 +48,10 @@ Avoid one-off data builders per test when shared values already exist.
 After source/test edits:
 
 1. `./node_modules/.bin/biome lint <changed-file-or-dir> [--reporter=summary]`
-2. `./node_modules/.bin/tsgo -p tsconfig.json --noEmit`
+2. `./node_modules/.bin/effect-tsgo tsc -p tsconfig.json --noEmit`
 3. `./node_modules/.bin/vitest run`
 
-If a change is docs-only (`*.md`, no code edits), skip biome/tsgo/jest and validate only docs placement and references.
+If a change is docs-only (`*.md`, no code edits), skip biome/TypeScript/Vitest and validate only docs placement and references.
 
 ### Coverage discipline
 
