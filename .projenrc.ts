@@ -2,29 +2,26 @@ import fs from "node:fs";
 import {
   javascript,
   JsonFile,
-  JsonPatch,
+  github,
   ReleasableCommits,
   TextFile,
   typescript,
 } from "projen";
 import { ReleaseTrigger } from "projen/lib/release/index.js";
 import {
-  TypeScriptJsxMode,
   TypeScriptModuleDetection,
   TypeScriptModuleResolution,
   YarnChecksumBehavior,
   YarnNodeLinker,
 } from "projen/lib/javascript/index.js";
 
-const effectTsgoPackage = "@effect/tsgo@0.14.0";
-const effectLanguageServicePackage = "@effect/language-service@^0.86.2";
-const nativePreviewPackage = "@typescript/native-preview@7.0.0-dev.20250906.1";
-const lintEffectPackage = "@catenarycloud/linteffect@0.0.7-dev.2";
-const yarnVersion = "4.10.3";
-const packageManifestPath = "package.json";
-const currentPackageVersion = fs.existsSync(packageManifestPath)
-  ? JSON.parse(fs.readFileSync(packageManifestPath, "utf8")).version ?? "0.0.0"
-  : "0.0.0";
+const effectTsgoPackage = "@effect/tsgo@0.79.0";
+const effectLanguageServicePackage = "@effect/language-service@0.87.5";
+const lintEffectPackage = "linteffect@0.1.3";
+const yarnVersion = "4.19.0";
+const currentPackageVersion = JSON.parse(
+  fs.readFileSync("package.json", "utf8"),
+).version;
 
 const effectLanguageServicePlugin = {
   name: "@effect/language-service",
@@ -65,7 +62,13 @@ const project = new typescript.TypeScriptAppProject({
   authorUrl: "https://www.tradedal.com",
   packageManager: javascript.NodePackageManager.YARN_BERRY,
   projenrcTs: true,
+  runner: typescript.TypeScriptRunner.nodejs(),
+  projenVersion: "0.105.45",
+  typescriptVersion: "7.1.2",
+  minNodeVersion: "26.4.0",
   github: true,
+  buildWorkflowOptions: { mutableBuild: false },
+  tsconfigDevFile: "tsconfig.dev.json",
   eslint: false,
   jest: false,
   majorVersion: 0,
@@ -76,21 +79,23 @@ const project = new typescript.TypeScriptAppProject({
   releaseTrigger: ReleaseTrigger.workflowDispatch(),
   releasableCommits: ReleasableCommits.featuresAndFixes(),
   repository: "https://github.com/Tradedal/Unleaded.git",
-  workflowNodeVersion: "24.11.1",
-  npmignore: [
-    "/.claude/",
-    "/.yarn/",
-    "/AGENTS.md",
-    "/biome.jsonc",
-    "/cache/",
-    "/coverage/",
-    "/design/",
-    "/blocked-dealers.json",
-    "/check-files.ts",
-    "/test-reports/",
-    "/vitest.config.ts",
-    "/lib/**/*.test.js",
-  ],
+  workflowNodeVersion: "26.4.0",
+  npmIgnoreOptions: {
+    ignorePatterns: [
+      "/.claude/",
+      "/.yarn/",
+      "/AGENTS.md",
+      "/biome.jsonc",
+      "/cache/",
+      "/coverage/",
+      "/design/",
+      "/blocked-dealers.json",
+      "/check-files.ts",
+      "/test-reports/",
+      "/vitest.config.ts",
+      "/lib/**/*.test.js",
+    ],
+  },
   yarnBerryOptions: {
     version: yarnVersion,
     zeroInstalls: false,
@@ -125,39 +130,42 @@ const project = new typescript.TypeScriptAppProject({
       moduleResolution: TypeScriptModuleResolution.BUNDLER,
       resolveJsonModule: true,
       isolatedModules: true,
-      jsx: TypeScriptJsxMode.REACT_JSX,
       paths: {
         "@/*": ["./src/*"],
-        "@/backend/*": ["../backend/amplify/*"],
       },
       rootDir: ".",
       outDir: "lib",
-      // incremental: true // didn't work?!
     },
     exclude: ["src/**/*.test.ts"],
-    include: ["next-env.d.ts", "src/**/*.tsx", "src/**/*.ts", "main.tsx"],
+    include: ["src/**/*.ts"],
   },
-  gitignore: ["blocked-dealers.json", "cache", "lib", "test-reports"],
+  gitIgnoreOptions: {
+    ignorePatterns: [
+      "/refs",
+      "/.worktrees",
+      "blocked-dealers.json",
+      "cache",
+      "lib",
+      "test-reports",
+    ],
+  },
   devDeps: [
-    "@types/react@^19.0.0",
-    "@biomejs/biome@2.4.12",
-    "tsx@^4.23.13",
-    "vitest@^3.2.4",
+    "@biomejs/biome@2.6.9",
+    "@types/node@26.6.12",
+    "constructs@10.8.1",
+    "vitest@5.1.2",
+    "vite@8.4.5",
     effectTsgoPackage,
     lintEffectPackage,
-    nativePreviewPackage,
     effectLanguageServicePackage,
   ],
   deps: [
-    "@effect/atom-react@4.0.0-beta.100",
-    "@effect/platform-node-shared@4.0.0-beta.100",
-    "@effect/platform-node@4.0.0-beta.100",
-    "date-fns@^4.1.0",
-    "effect@4.0.0-beta.100",
-    "ink@^6.6.0",
-    "ink-spinner@^5.0.0",
-    "react@^19.2.4",
-    "scheduler@^0.27.0",
+    "@effect/ui-opentui@4.2.2",
+    "@opentui/core@0.9.19",
+    "web-tree-sitter@0.25.10",
+    "@effect/platform-node@4.2.2",
+    "date-fns@4.4.0",
+    "effect@4.2.2",
   ],
 });
 
@@ -165,22 +173,23 @@ project.release?.publisher?.publishToNpm({
   trustedPublishing: true,
 });
 
-project.postCompileTask.exec("chmod +x lib/src/main.js");
+project.compileTask.exec("chmod +x lib/src/main.js");
 
-const generatedTsConfig = project.tryFindObjectFile("tsconfig.json");
-if (generatedTsConfig) {
-  generatedTsConfig.addOverride("compilerOptions.plugins", [
-    effectLanguageServicePlugin,
-  ]);
-}
+project
+  .tryFindObjectFile("tsconfig.json")
+  ?.addOverride("compilerOptions.plugins", [effectLanguageServicePlugin]);
 
+project.tsconfigDev.file.addOverride("include", ["src/**/*.ts", ".projenrc.ts"]);
+project.tsconfigDev.file.addOverride(
+  "compilerOptions.tsBuildInfoFile",
+  ".dev.tsbuildinfo",
+);
 project.tryRemoveFile(".vscode/settings.json");
 new TextFile(project, ".vscode/settings.json", {
   lines: [
     "{",
     '  "js/ts.tsdk.path": "node_modules/typescript/lib",',
     '  "js/ts.tsdk.promptToUseWorkspaceVersion": false,',
-    '  "js/ts.experimental.useTsgo": true,',
     '  "editor.codeActionsOnSave": {',
     '    "source.fixAll.biome": "explicit",',
     '    "source.organizeImports.biome": "explicit"',
@@ -196,31 +205,40 @@ project.package.addField("type", "module");
 project.package.addField("bin", "./lib/src/main.js");
 project.package.addVersion(currentPackageVersion);
 project.package.addField("keywords", ["cars", "cli", "listings", "terminal"]);
-project.npmignore?.addPatterns("/lib/**/*.test.js");
-project.package.addField("homepage", "https://github.com/Tradedal/Unleaded#readme");
+
+project.package.addField(
+  "homepage",
+  "https://github.com/Tradedal/Unleaded#readme",
+);
 project.package.addField("bugs", "https://github.com/Tradedal/Unleaded/issues");
 project.package.addField("files", ["lib", "README.md", "LICENSE"]);
+
+const check = project.addTask("check", {
+  description: "Lint, type-check and test the CLI",
+});
+check.exec("biome lint src .projenrc.ts");
+check.exec("effect-tsgo tsc -p tsconfig.json --noEmit --incremental false");
+check.exec("tsc -p tsconfig.dev.json --noEmit --incremental false");
+check.spawn(project.testTask);
 
 project.testTask.reset();
 project.testTask.exec("vitest run");
 
 const testWatchTask = project.tasks.tryFind("test:watch");
-if (testWatchTask) {
-  testWatchTask.reset();
-  testWatchTask.exec("vitest");
-}
+testWatchTask?.reset();
+testWatchTask?.exec("vitest");
 
 new JsonFile(project, "biome.jsonc", {
   marker: false,
   obj: {
     root: true,
-    extends: ["@catenarycloud/linteffect"],
+    extends: ["linteffect/core"],
     assist: {
       enabled: true,
-      actions: { recommended: false },
+      actions: { preset: "none" },
     },
     files: {
-      includes: ["src/**/*.ts", "src/**/*.tsx", ".projenrc.ts"],
+      includes: ["src/**/*.ts", ".projenrc.ts"],
       ignoreUnknown: false,
     },
     formatter: {
@@ -234,7 +252,7 @@ new JsonFile(project, "biome.jsonc", {
     linter: {
       enabled: true,
       rules: {
-        recommended: true,
+        preset: "recommended",
         style: { useConst: "error" },
       },
     },
@@ -255,12 +273,7 @@ new TextFile(project, "vitest.config.ts", {
     "  test: {",
     '    environment: "node",',
     '    include: ["src/**/*.{test,spec}.ts"],',
-    "    passWithNoTests: true,",
-    "    typecheck: {",
-    "      enabled: true,",
-    '      checker: "tsgo --noEmit",',
-    '      tsconfig: "tsconfig.json",',
-    "    },",
+    '    execArgv: ["--experimental-ffi"],',
     "  },",
     "});",
   ],
@@ -269,27 +282,25 @@ new TextFile(project, "vitest.config.ts", {
 const buildWorkflow = project.github?.workflows.find(
   (workflow) => workflow.name === "build",
 );
-const buildJob = buildWorkflow?.getJob("build");
-if (buildWorkflow && buildJob) {
-  buildWorkflow.removeJob("self-mutation");
-  buildWorkflow.updateJob("build", {
-    ...buildJob,
-    permissions: { contents: "read" },
-    steps: [
-      { uses: "actions/checkout@v5" },
-      {
-        uses: "actions/setup-node@v5",
-        with: { "node-version": "24.11.1", "package-manager-cache": false },
-      },
-      { run: "corepack enable" },
-      { run: "yarn install --immutable" },
-      { run: "yarn compile" },
-      { run: "yarn test" },
-      { run: "npm pack --dry-run" },
-    ],
-  });
-  buildWorkflow.file?.patch(JsonPatch.remove("/jobs/build/outputs"));
-}
+
+buildWorkflow?.updateJob("build", {
+  runsOn: ["ubuntu-latest"],
+  env: { CI: "true" },
+  permissions: { contents: github.workflows.JobPermission.READ },
+  steps: [
+    { uses: "actions/checkout@v5" },
+    {
+      uses: "actions/setup-node@v5",
+      with: { "node-version": "26.4.0", "package-manager-cache": false },
+    },
+    { run: "npm install -g corepack && corepack enable" },
+    { run: "yarn install --immutable" },
+    { run: "yarn compile" },
+    { run: "yarn check" },
+    { run: "npm pack --dry-run" },
+  ],
+});
+
 project.synth();
 
 const releaseWorkflowPath = ".github/workflows/release.yml";
@@ -346,13 +357,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Install Specific Yarn Version
-        run: corepack enable && corepack prepare yarn@${yarnVersion} --activate
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 24.11.1
+          node-version: 26.4.0
           package-manager-cache: false
+      - name: Enable Yarn
+        run: npm install -g corepack && corepack enable
       - name: Install dependencies
         run: yarn install --immutable
       - name: Compile
@@ -377,13 +388,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Install Specific Yarn Version
-        run: corepack enable && corepack prepare yarn@${yarnVersion} --activate
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 24.11.1
+          node-version: 26.4.0
           package-manager-cache: false
+      - name: Enable Yarn
+        run: npm install -g corepack && corepack enable
       - name: Install dependencies
         run: yarn install --immutable
       - name: Compile
