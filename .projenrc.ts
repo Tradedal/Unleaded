@@ -205,7 +205,15 @@ new TextFile(project, ".vscode/settings.json", {
 project.package.addField("type", "module");
 project.package.addField("bin", "./lib/src/main.js");
 project.package.addVersion(currentPackageVersion);
-project.package.addField("keywords", ["cars", "cli", "listings", "terminal"]);
+project.package.addField("keywords", [
+  "used-cars",
+  "car-search",
+  "cli",
+  "tui",
+  "auto-dev",
+  "marketcheck",
+  "effect-ui",
+]);
 
 project.package.addField(
   "homepage",
