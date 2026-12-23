@@ -40,6 +40,28 @@ const Loading = OpenTui.component({
       ),
 });
 
+// The locale.formatDistance option (date-fns/formatDistanceStrict.d.ts)
+// keeps the library's rounding and unit selection while the Listed heading
+// supplies the context for compact ages.
+const listedAgeUnits = {
+  lessThanXSeconds: "s",
+  xSeconds: "s",
+  halfAMinute: "min",
+  lessThanXMinutes: "min",
+  xMinutes: "min",
+  aboutXHours: "hr",
+  xHours: "hr",
+  xDays: "d",
+  aboutXWeeks: "wk",
+  xWeeks: "wk",
+  aboutXMonths: "mo",
+  xMonths: "mo",
+  aboutXYears: "yr",
+  xYears: "yr",
+  overXYears: "yr",
+  almostXYears: "yr",
+} as const;
+
 /**
  * The ListingsTable view uses one column layout for headings and values.
  * The native scrollbox keeps wider columns and rows available to navigation.
@@ -64,39 +86,39 @@ const ListingsTable = (
 ) => {
   const layout = [
     ["Year", 6],
-    ["Make", [14, 8][Number(compact)]],
-    ["Model", [12, 8][Number(compact)]],
+    ["Make", [10, 8][Number(compact)]],
+    ["Model", [10, 8][Number(compact)]],
     ...Match.value(columns >= 185).pipe(
       Match.when(
         true,
         () =>
           [
-            ["Trim", 14],
-            ["Color", 8],
-            ["Miles", 9],
+            ["Trim", 10],
+            ["Color", 6],
+            ["Miles", 7],
             ["Acc", 4],
             ["Own", 4],
-            ["CPO", 6],
-            ["Price", 11],
+            ["CPO", 4],
+            ["Price", 9],
           ] as const,
       ),
       Match.orElse(
         () =>
           [
-            ["Price", 11],
-            ["Miles", 9],
-            ["Trim", 14],
-            ["Color", 8],
+            ["Price", 9],
+            ["Miles", 7],
+            ["Trim", 10],
+            ["Color", 6],
             ["Acc", 4],
             ["Own", 4],
-            ["CPO", 6],
+            ["CPO", 4],
           ] as const,
       ),
     ),
-    ["Location", 20],
-    ["Dealer", 24],
-    ["Listed", 14],
-    ["VIN", 22],
+    ["Location", 16],
+    ["Dealer", 14],
+    ["Listed", 7],
+    ["VIN", 10],
     ["Links", 17],
   ] as const;
 
@@ -132,16 +154,27 @@ const ListingsTable = (
       Match.when("Listed", () =>
         h.span.style({ fg: "#9299a1" }).children(
           formatDistanceToNowStrict(createdAt, {
-            addSuffix: true,
+            locale: {
+              formatDistance: (token, count) =>
+                `${count} ${listedAgeUnits[token]}`,
+            },
           }),
         ),
       ),
-      Match.when("VIN", () =>
-        Match.value(sale.vdp).pipe(
-          Match.when("", () => vin),
-          Match.orElse((url) => h.a.href(url).children(vin)),
-        ),
-      ),
+      Match.when("VIN", () => {
+        const label = Match.value(vin).pipe(
+          Match.when(
+            (value) => value.length > 8,
+            (value) => `…${value.slice(-8)}`,
+          ),
+          Match.orElse((value) => value),
+        );
+
+        return Match.value(sale.vdp).pipe(
+          Match.when("", () => label),
+          Match.orElse((url) => h.a.href(url).children(label)),
+        );
+      }),
       Match.when("Links", () =>
         h.span.children(
           !!sale.carfaxUrl && h.a.href(sale.carfaxUrl).children("carfax "),
@@ -224,6 +257,7 @@ const Controls = (
     listings,
     filtered,
     compact,
+    columns,
     page,
     short,
   }: {
@@ -231,75 +265,65 @@ const Controls = (
     readonly listings: readonly AutoDevListing[];
     readonly filtered: readonly AutoDevListing[];
     readonly compact: boolean;
+    readonly columns: number;
     readonly page: string;
     readonly short: boolean;
   },
 ) => {
   const counts = filterCounts(listings, view, filtered);
 
+  const controlGap = [2, 1][Number(compact || columns < 96)];
+
   const shortcut = (
     key: string,
     label: string,
-    width: number,
     value: string | null = null,
     count?: number,
   ) =>
-    h.box.style({ width, flexShrink: 0, flexDirection: "column" }).children(
-      h.text(
-        h.span.style({ fg: "#9299a1" }).children("["),
-        h.b(key),
-        h.span.style({ fg: "#9299a1" }).children("]"),
-        label,
-      ),
-      h.box
-        .style({ flexDirection: "row", width: width - 1, columnGap: 1 })
-        .children(
-          count !== undefined &&
-            h.text.style({ flexShrink: 0 }).children(String(count)),
-          h.text
-            .style({
-              flexGrow: 1,
-              flexBasis: 0,
-              wrapMode: "none",
-              truncate: count === undefined,
-            })
-            .children(value),
-        ),
-    );
+    h.box
+      .style({
+        minWidth: key.length + label.length + 2,
+        flexShrink: 1,
+        flexDirection: "column",
+      })
+      .children(
+        h.text
+          .style({ wrapMode: "none" })
+          .children(
+            h.span.style({ fg: "#9299a1" }).children("["),
+            h.b(key),
+            h.span.style({ fg: "#9299a1" }).children("]"),
+            label,
+          ),
+
+        h.text
+          .style({ wrapMode: "none", truncate: true })
+          .children(
+            count !== undefined && String(count),
+            count !== undefined && !!value && " ",
+            value,
+          ),
+      );
 
   const filters = [
-    shortcut("B", "rand", 9 - Number(compact), view.brandFilter, counts.brands),
-    shortcut(
-      "f",
-      "model",
-      10 - Number(compact),
-      view.modelFilter,
-      counts.models,
-    ),
+    shortcut("B", "rand", view.brandFilter, counts.brands),
+    shortcut("f", "model", view.modelFilter, counts.models),
     shortcut(
       "F",
       "year",
-      9 - Number(compact),
       Option.match(Option.fromNullishOr(view.yearFilter), {
         onNone: () => "",
         onSome: (year) => `≥${year}`,
       }),
       counts.years,
     ),
-    shortcut("u", "fuel", 9 - Number(compact), view.fuelFilter, counts.fuels),
-    shortcut(
-      "t",
-      "ype",
-      9 - 2 * Number(compact),
-      view.bodyFilter,
-      counts.bodies,
-    ),
+    shortcut("u", "fuel", view.fuelFilter, counts.fuels),
+    shortcut("t", "ype", view.bodyFilter, counts.bodies),
   ];
 
   const cpo = shortcut(
     "o",
     "CPO",
-    8 - Number(compact),
     ["", "On"][Number(view.cpoOnly)],
     counts.cpo,
   );
@@ -322,7 +346,9 @@ const Controls = (
       })
       .children(
         h.text.style({ fg: color }).children(h.b(title)),
-        h.box.style({ flexDirection: "row" }).children(...controls),
+        h.box
+          .style({ flexDirection: "row", columnGap: controlGap })
+          .children(...controls),
       );
 
   const sort = (key: SortKey) =>
@@ -331,84 +357,129 @@ const Controls = (
       Match.orElse(() => ""),
     );
 
-  // SORT and NAV wrap together so they keep their shared row alignment.
-  const sortAndNavigation = () =>
-    h.box.style({ flexDirection: "row", columnGap: 1, flexShrink: 0 }).children(
-      group(
-        "SORT",
-        "yellow",
-        40,
-        ["right"],
-        shortcut("p", "rice", 9, sort("price")),
-        shortcut("m", "iles", 9, sort("miles")),
-        shortcut("y", "ear", 8, sort("year")),
-        shortcut("l", "isted", 10, sort("listed")),
-      ),
-
-      group(
-        "NAV",
-        "cyan",
-        29,
-        [],
-        shortcut("b/n", "page", 11, page),
-        shortcut("x", "reset", 10),
-        shortcut("q", "uit", 7),
-      ),
+  const searchGroup = (width: number) =>
+    group(
+      "SEARCH",
+      "cyan",
+      width,
+      ["right"],
+      shortcut("/", "search", view.search),
+      shortcut("c", "lear"),
     );
 
-  const controls = Match.value(compact).pipe(
-    Match.when(true, () =>
-      h.box.style({ flexShrink: 0 }).children(
-        short &&
-          h.text(
-            "[/] [c]lear [b/n] [q]uit [o]CPO ",
-            String(counts.cpo),
-            view.cpoOnly && " On",
-          ),
-        !short && h.text(h.b("[/]"), "search [c]lear [b/n]page [q]uit"),
-        h.box
-          .key("compact-filters")
-          .style({ flexDirection: "row", border: false })
-          .children(...filters),
-        h.text("[p]rice [m]iles [y]ear [l]isted [x]reset"),
-        !short &&
-          h.text
-            .style({ wrapMode: "none", truncate: true })
-            .children(
-              "[o]CPO ",
-              String(counts.cpo),
-              view.cpoOnly && " On",
-              "  ↔ ↕  ",
-              view.sortKey ?? "",
-              view.sortKey && sort(view.sortKey),
-              " ",
-              view.search,
-            ),
-      ),
-    ),
-    Match.orElse(() =>
+  const filtersGroup = (width: number, border: "right"[]) =>
+    group("FILTERS", "magenta", width, border, ...filters, cpo);
+
+  const sortGroup = (width: number) =>
+    group(
+      "SORT",
+      "yellow",
+      width,
+      ["right"],
+      shortcut("p", "rice", sort("price")),
+      shortcut("m", "iles", sort("miles")),
+      shortcut("y", "ear", sort("year")),
+      shortcut("l", "isted", sort("listed")),
+    );
+
+  const navigationGroup = () =>
+    group(
+      "NAV",
+      "cyan",
+      29,
+      [],
+      shortcut("b/n", "page", page),
+      shortcut("x", "reset"),
+      shortcut("q", "uit"),
+    );
+
+  const wrappedControls = () => {
+    const leftWidth = [40, 32][Number(columns < 96)];
+
+    // OpenTUI Box rowGap separates the rows; a common left column width
+    // keeps the dividers and the right column aligned after a resize.
+    const row = (...groups: OpenTui.NoTextInput<Message>[]) =>
       h.box
         .style({
           flexDirection: "row",
-          flexWrap: "wrap",
+          columnGap: 1,
+          flexShrink: 0,
+          border: false,
+        })
+        .children(...groups);
+
+    return h.box
+      .key("wrapped-controls")
+      .style({
+        flexDirection: "column",
+        rowGap: 1,
+        flexShrink: 0,
+        marginBottom: 1,
+        border: false,
+      })
+      .children(
+        row(searchGroup(leftWidth), filtersGroup(columns - leftWidth - 1, [])),
+        row(sortGroup(leftWidth), navigationGroup()),
+      );
+  };
+
+  const controls = Match.value({ compact, columns }).pipe(
+    Match.when({ compact: true }, () =>
+      h.box
+        .key("compact-controls")
+        .style({ flexShrink: 0 })
+        .children(
+          short &&
+            h.text(
+              "[/] [c]lear [b/n] [q]uit [o]CPO ",
+              String(counts.cpo),
+              view.cpoOnly && " On",
+            ),
+          !short && h.text(h.b("[/]"), "search [c]lear [b/n]page [q]uit"),
+          h.box
+            .key("compact-filters")
+            .style({
+              flexDirection: "row",
+              columnGap: controlGap,
+              border: false,
+            })
+            .children(...filters),
+          h.text("[p]rice [m]iles [y]ear [l]isted [x]reset"),
+          !short &&
+            h.text
+              .style({ wrapMode: "none", truncate: true })
+              .children(
+                "[o]CPO ",
+                String(counts.cpo),
+                view.cpoOnly && " On",
+                "  ↔ ↕  ",
+                view.sortKey ?? "",
+                view.sortKey && sort(view.sortKey),
+                " ",
+                view.search,
+              ),
+        ),
+    ),
+    Match.when({ columns: (width) => width >= 147 }, () =>
+      h.box
+        .key("wide-controls")
+        .style({
+          flexDirection: "row",
           columnGap: 1,
           flexShrink: 0,
           marginBottom: 1,
         })
         .children(
-          group(
-            "SEARCH",
-            "cyan",
-            20,
-            ["right"],
-            shortcut("/", "search", 11, view.search),
-            shortcut("c", "lear", 7),
-          ),
-          group("FILTERS", "magenta", 55, ["right"], ...filters, cpo),
-          sortAndNavigation(),
+          searchGroup(20),
+          filtersGroup(55, ["right"]),
+          sortGroup(40),
+          navigationGroup(),
         ),
     ),
+
+    Match.orElse(wrappedControls),
   );
+
   return controls;
 };
 
@@ -566,7 +637,7 @@ export const dashboardView = (
   const loading = data._tag === "Loading";
   const failed = data._tag === "Failed";
 
-  const compact = columns < 76 || height < 17;
+  const compact = columns < 79 || height < 17;
   const short = height < 13 && (loading || failed);
   const selecting = Editor.is("Select")(model.editor);
 
@@ -655,6 +726,7 @@ export const dashboardView = (
             listings,
             filtered,
             compact,
+            columns,
             page,
             short,
           }),
