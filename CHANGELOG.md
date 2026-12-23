@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/Tradedal/Unleaded/compare/v0.1.5...v0.1.6) (2026-12-23)
+
+
+### Features
+
+* run the Unleaded CLI on Effect UI and OpenTUI ([#23](https://github.com/Tradedal/Unleaded/issues/23)) ([4d42a1b](https://github.com/Tradedal/Unleaded/commit/4d42a1b5a910815b52c139b740e4166e8b75cb4c))
+
 ## [0.1.5](https://github.com/Tradedal/Unleaded/compare/v0.1.4...v0.1.5) (2026-09-10)
 
 
