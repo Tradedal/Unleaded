@@ -722,32 +722,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tradedal/unleaded@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "@tradedal/unleaded@workspace:."
-  dependencies:
-    "@biomejs/biome": "npm:2.6.9"
-    "@effect/language-service": "npm:0.87.5"
-    "@effect/platform-node": "npm:4.2.2"
-    "@effect/tsgo": "npm:0.79.0"
-    "@effect/ui-opentui": "npm:4.2.2"
-    "@opentui/core": "npm:0.9.19"
-    "@types/node": "npm:26.6.12"
-    commit-and-tag-version: "npm:^13"
-    constructs: "npm:10.8.1"
-    date-fns: "npm:4.4.0"
-    effect: "npm:4.2.2"
-    linteffect: "npm:0.1.3"
-    projen: "npm:0.105.45"
-    typescript: "npm:7.1.2"
-    vite: "npm:8.4.5"
-    vitest: "npm:5.1.2"
-    web-tree-sitter: "npm:0.25.10"
-  bin:
-    unleaded: ./lib/src/main.js
-  languageName: unknown
-  linkType: soft
-
 "@types/chai@npm:^5.2.2":
   version: 5.2.3
   resolution: "@types/chai@npm:5.2.3"
@@ -2901,6 +2875,32 @@ __metadata:
   checksum: 10c0/da7ade4cb04eb33ad0499861f82fe95ce9c7c878b7139dc54d140ecfb6a6541c18a5c8dac16188b8b379fe62c0c1f1b710814baac910cde5f4fec06212126c6a
   languageName: node
   linkType: hard
+
+"unleaded@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "unleaded@workspace:."
+  dependencies:
+    "@biomejs/biome": "npm:2.6.9"
+    "@effect/language-service": "npm:0.87.5"
+    "@effect/platform-node": "npm:4.2.2"
+    "@effect/tsgo": "npm:0.79.0"
+    "@effect/ui-opentui": "npm:4.2.2"
+    "@opentui/core": "npm:0.9.19"
+    "@types/node": "npm:26.6.12"
+    commit-and-tag-version: "npm:^13"
+    constructs: "npm:10.8.1"
+    date-fns: "npm:4.4.0"
+    effect: "npm:4.2.2"
+    linteffect: "npm:0.1.3"
+    projen: "npm:0.105.45"
+    typescript: "npm:7.1.2"
+    vite: "npm:8.4.5"
+    vitest: "npm:5.1.2"
+    web-tree-sitter: "npm:0.25.10"
+  bin:
+    unleaded: ./lib/src/main.js
+  languageName: unknown
+  linkType: soft
 
 "verkit@npm:^0.5.0":
   version: 0.5.0
