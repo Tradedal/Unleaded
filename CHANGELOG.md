@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.4-dev.5](https://github.com/Tradedal/Unleaded/compare/v0.1.4-dev.4...v0.1.4-dev.5) (2026-12-24)
+
+
+### Features
+
+* add Unleaded branding and animated CLI startup ([94c4236](https://github.com/Tradedal/Unleaded/commit/94c4236665fa4aa32830891ec34d79d1fffd63c0))
+
+
+### Bug Fixes
+
+* remove date-fns from runtime dependencies ([23a60d6](https://github.com/Tradedal/Unleaded/commit/23a60d6ee3a54ede20ae813e914a58c7a09d1b57))
+
 ## [0.1.4-dev.4](https://github.com/Tradedal/Unleaded/compare/v0.1.4-dev.3...v0.1.4-dev.4) (2026-12-23)
 
 
