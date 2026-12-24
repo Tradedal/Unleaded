@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/Tradedal/Unleaded/compare/v0.1.7...v0.1.8) (2026-12-24)
+
+
+### Features
+
+* add Unleaded branding and animated CLI startup ([b03de3f](https://github.com/Tradedal/Unleaded/commit/b03de3f6a19bf575e5226d4585b442ed046d7d6b))
+
 ## [0.1.7](https://github.com/Tradedal/Unleaded/compare/v0.1.6...v0.1.7) (2026-12-23)
 
 
