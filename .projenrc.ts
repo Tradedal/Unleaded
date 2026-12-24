@@ -165,7 +165,6 @@ const project = new typescript.TypeScriptAppProject({
     "@opentui/core@0.9.19",
     "web-tree-sitter@0.25.10",
     "@effect/platform-node@4.2.2",
-    "date-fns@4.4.0",
     "effect@4.2.2",
   ],
 });

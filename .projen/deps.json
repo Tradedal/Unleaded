@@ -71,11 +71,6 @@
       "type": "runtime"
     },
     {
-      "name": "date-fns",
-      "version": "4.4.0",
-      "type": "runtime"
-    },
-    {
       "name": "effect",
       "version": "4.2.2",
       "type": "runtime"
