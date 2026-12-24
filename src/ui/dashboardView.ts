@@ -1,7 +1,7 @@
-import { OpenTui } from "@effect/ui-opentui";
+import type { OpenTui } from "@effect/ui-opentui";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Array as Arr, Match, Option, Schema, Stream } from "effect";
-import { Subscription, UiSchema } from "effect/ui";
+import { Array as Arr, Match, Option } from "effect";
+import { Loading } from "./searchMotion.ts";
 import type { AutoDevListing } from "../schema.ts";
 import type { SortKey } from "../domain/sorting.ts";
 import type { ListingsData } from "./listingsData.ts";
@@ -16,29 +16,6 @@ import {
   pageListings,
   totalPages,
 } from "./dashboardModel.ts";
-
-const spinner = Array.from("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏");
-
-const Tick = UiSchema.TaggedEnum({ Tick: {} });
-const Loading = OpenTui.component({
-  name: "LoadingListings",
-  model: Schema.Int,
-  message: Tick,
-  props: Schema.Struct({ status: Schema.String }),
-}).make({
-  init: () => 0,
-  subscriptions: () => [
-    Subscription.make("loading", Stream.tick(100).pipe(Stream.as(Tick.Tick()))),
-  ],
-  update: ($) => ($.model + 1) % spinner.length,
-  view: (h, frame) =>
-    h.text
-      .style({ flexShrink: 0 })
-      .children(
-        h.span.style({ fg: "green" }).children(spinner[frame], " "),
-        h.span.style({ fg: "yellow" }).children(h.props.status),
-      ),
-});
 
 // The locale.formatDistance option (date-fns/formatDistanceStrict.d.ts)
 // keeps the library's rounding and unit selection while the Listed heading
@@ -574,7 +551,7 @@ const StatusLine = (
     ),
 
     Match.tag("Loading", ({ snapshot }) =>
-      Loading(h, { props: { status: snapshot.status } }),
+      Loading(h, { props: { status: snapshot.status, compact } }),
     ),
 
     Match.tag(

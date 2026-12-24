@@ -8,6 +8,7 @@ import {
   SearchParams,
   SearchPreparation,
 } from "../domain/listingSearch.ts";
+import { Startup } from "./searchMotion.ts";
 import { Dashboard } from "./Dashboard.ts";
 import { ListingsData, initialSnapshot } from "./listingsData.ts";
 import {
@@ -185,10 +186,10 @@ export const App = OpenTui.component({
       ),
   },
 
-  view: (h, { width, height, screen }) =>
+  view: (h, { width, height, screen }) => {
     // Component.ts, child events: the dialog's accepted choice becomes a
     // message for the parent, which decides the next screen and command.
-    Screen.match(screen, {
+    const content = Screen.match(screen, {
       Zip: () =>
         SetupDialog(h, {
           key: "zip",
@@ -196,7 +197,7 @@ export const App = OpenTui.component({
           onEmit: (event) => event,
         }),
 
-      Preparing: () => PreparingSearch(h, {}),
+      Preparing: () => PreparingSearch(h, { props: { compact: height < 13 } }),
 
       Cache: ({ timestamp }) =>
         SetupDialog(h, {
@@ -213,7 +214,15 @@ export const App = OpenTui.component({
         }),
 
       Dashboard: ({ data }) => Dashboard(h, { props: { width, height, data } }),
-    }),
+    });
+
+    const viewport = h.box.style({ height: "100%" }).children(
+      content,
+      (screen._tag === "Zip" || screen._tag === "Preparing") &&
+        Startup(h, { props: { width, height } }),
+    );
+    return viewport;
+  },
 });
 
 /**
