@@ -1,5 +1,13 @@
 import { OpenTuiTest } from "@effect/ui-opentui/testing";
-import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect";
+import {
+  DateTime,
+  Deferred,
+  Effect,
+  Layer,
+  Queue,
+  Schema,
+  Stream,
+} from "effect";
 import { expect, it } from "vitest";
 import { AutoDevListing } from "../schema.ts";
 import {
@@ -14,11 +22,17 @@ import {
   SearchProgress,
 } from "./searchCommands.ts";
 
-const listing = (vin: string, make: string, model: string, price: number) =>
+const listing = (
+  vin: string,
+  make: string,
+  model: string,
+  price: number,
+  createdAt = "2026-01-01T00:00:00Z",
+) =>
   Schema.decodeUnknownSync(AutoDevListing)({
     "@id": vin,
     vin,
-    createdAt: "2026-01-01T00:00:00Z",
+    createdAt,
     location: [0, 0],
     vehicle: { make, model, year: 2025, fuel: "Electric", squishVin: vin },
     wholesaleListing: null,
@@ -62,6 +76,62 @@ const mountListings = (
       ),
     ),
   );
+
+it("shows compact listing ages in the Listed column", () =>
+  Effect.gen(function* () {
+    const now = DateTime.nowUnsafe();
+    const app = yield* mountListings(
+      { width: 210, height: 30 },
+      finished({
+        listings: [
+          listing(
+            "minute",
+            "Ford",
+            "Fiesta",
+            6000,
+            DateTime.formatIso(DateTime.subtract(now, { minutes: 2 })),
+          ),
+          listing(
+            "hour",
+            "Ford",
+            "Focus",
+            6000,
+            DateTime.formatIso(DateTime.subtract(now, { hours: 3 })),
+          ),
+          listing(
+            "day",
+            "Nissan",
+            "Leaf",
+            6000,
+            DateTime.formatIso(DateTime.subtract(now, { days: 4 })),
+          ),
+          listing(
+            "month",
+            "Nissan",
+            "Kicks",
+            6000,
+            DateTime.formatIso(DateTime.subtract(now, { days: 90 })),
+          ),
+          listing(
+            "year",
+            "Kia",
+            "Niro",
+            6000,
+            DateTime.formatIso(DateTime.subtract(now, { days: 400 })),
+          ),
+        ],
+        status: "Loaded from cache",
+      }),
+    );
+
+    yield* app.settle;
+    const rows = (yield* app.render).split("\n");
+    expect(rows.find((row) => row.includes("Fiesta"))).toContain("2 min");
+    expect(rows.find((row) => row.includes("Focus"))).toContain("3 hr");
+    expect(rows.find((row) => row.includes("Leaf"))).toContain("4 d");
+    expect(rows.find((row) => row.includes("Kicks"))).toContain("3 mo");
+    expect(rows.find((row) => row.includes("Niro"))).toContain("1 yr");
+  }).pipe(Effect.scoped, Effect.runPromise));
 
 it("sorts listings, searches and applies a brand filter from the keyboard", () =>
   Effect.gen(function* () {

@@ -48,7 +48,6 @@
     "@effect/platform-node": "4.2.2",
     "@effect/ui-opentui": "4.2.2",
     "@opentui/core": "0.9.19",
-    "date-fns": "4.4.0",
     "effect": "4.2.2",
     "web-tree-sitter": "0.25.10"
   },

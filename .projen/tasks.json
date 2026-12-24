@@ -312,7 +312,6 @@
             "@effect/platform-node",
             "@effect/ui-opentui",
             "@opentui/core",
-            "date-fns",
             "effect",
             "web-tree-sitter"
           ]
