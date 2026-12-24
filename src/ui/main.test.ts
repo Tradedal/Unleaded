@@ -399,10 +399,12 @@ it("keeps pasted secrets out of the TUI and returns to listings after provider s
       size,
     ).pipe(Effect.provide(Layer.mergeAll(prepareCache, providerListings)));
 
-    yield* app.settle;
-    expect(yield* app.render).toContain("Enter a five-digit ZIP code");
+    expect(yield* app.render).not.toContain("Enter a five-digit ZIP code");
 
     yield* app.typeText("02");
+    expect(yield* app.render).toContain("Enter a five-digit ZIP code");
+    expect(yield* app.render).toContain("02");
+
     yield* app.pressEnter;
     expect(yield* app.render).toContain("Search location");
 
@@ -543,6 +545,47 @@ it("applies minimum year and fuel selections, and resets CPO and filters togethe
 
     yield* app.pressKey("x");
     expect(yield* app.render).toContain("Results: 4/4");
+  }).pipe(Effect.scoped, Effect.runPromise));
+
+it("keeps the active search editable when the first results arrive", () =>
+  Effect.gen(function* () {
+    const progress = yield* Queue.unbounded<typeof SearchProgress.Type>();
+    const app = yield* mountListings(
+      { width: 80, height: 24 },
+      Stream.fromQueue(progress),
+    );
+
+    yield* app.typeText("/ni");
+
+    const waiting = yield* app.render;
+    expect(waiting).toContain("Loading cache");
+    expect(waiting).toContain("Search: ni");
+
+    yield* Queue.offer(
+      progress,
+      SearchProgress.ListingsReceived({
+        snapshot: {
+          listings: [
+            listing("kia", "Kia", "Niro", 22000),
+            listing("vw", "Volkswagen", "Golf", 18000),
+          ],
+          status: "Loading listings",
+        },
+      }),
+    );
+    yield* app.settle;
+    yield* app.typeText("ro");
+
+    expect(yield* app.render).toContain("Search: niro");
+
+    yield* app.pressEnter;
+    yield* Queue.offer(progress, SearchProgress.ListingsCompleted());
+    yield* app.settle;
+
+    const results = yield* app.render;
+    expect(results).toContain("Results: 1/2");
+    expect(results).toContain("Niro");
+    expect(results).not.toContain("Golf");
   }).pipe(Effect.scoped, Effect.runPromise));
 
 it("stops an in-flight listing stream when the terminal exits", () =>

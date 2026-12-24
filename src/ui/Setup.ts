@@ -5,6 +5,7 @@ import {
 } from "@effect/ui-opentui";
 import { Match, Redacted, Schema } from "effect";
 import { type Subscription, UiSchema } from "effect/ui";
+import { Loading } from "./searchMotion.ts";
 import { ProviderSelection } from "../domain/listingSearch.ts";
 
 /**
@@ -399,6 +400,7 @@ const PendingMessage = UiSchema.TaggedEnum({ QuitRequested: {} });
 export const PreparingSearch = OpenTui.component({
   name: "PreparingSearch",
   model: Schema.Null,
+  props: Schema.Struct({ compact: Schema.Boolean }),
   message: PendingMessage,
 }).make({
   init: () => null,
@@ -409,5 +411,8 @@ export const PreparingSearch = OpenTui.component({
     ]),
   ],
   update: ($) => $.run(OpenTuiCommand.quit()),
-  view: (h) => h.text("Loading… · [q]uit"),
+  view: (h) =>
+    Loading(h, {
+      props: { status: "Loading… · [q]uit", compact: h.props.compact },
+    }),
 });
