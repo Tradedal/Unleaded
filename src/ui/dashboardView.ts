@@ -1,6 +1,5 @@
 import type { OpenTui } from "@effect/ui-opentui";
-import { formatDistanceToNowStrict } from "date-fns";
-import { Array as Arr, Match, Option } from "effect";
+import { Array as Arr, DateTime, Duration, Match, Option } from "effect";
 import { Loading } from "./searchMotion.ts";
 import type { AutoDevListing } from "../schema.ts";
 import type { SortKey } from "../domain/sorting.ts";
@@ -17,27 +16,44 @@ import {
   totalPages,
 } from "./dashboardModel.ts";
 
-// The locale.formatDistance option (date-fns/formatDistanceStrict.d.ts)
-// keeps the library's rounding and unit selection while the Listed heading
-// supplies the context for compact ages.
-const listedAgeUnits = {
-  lessThanXSeconds: "s",
-  xSeconds: "s",
-  halfAMinute: "min",
-  lessThanXMinutes: "min",
-  xMinutes: "min",
-  aboutXHours: "hr",
-  xHours: "hr",
-  xDays: "d",
-  aboutXWeeks: "wk",
-  xWeeks: "wk",
-  aboutXMonths: "mo",
-  xMonths: "mo",
-  aboutXYears: "yr",
-  xYears: "yr",
-  overXYears: "yr",
-  almostXYears: "yr",
-} as const;
+/**
+ * The Listed column has room for one rounded unit. Months and years
+ * represent 30 and 365 elapsed days; an age that rounds to 12 months
+ * appears as one year.
+ *
+ * @see effect/src/DateTime.ts, DateTime.distance; effect/src/Duration.ts, Duration.abs and unit conversions
+ */
+const listedAge = (createdAt: string, now: DateTime.Utc): string => {
+  const elapsed = Duration.abs(
+    DateTime.distance(DateTime.makeUnsafe(createdAt), now),
+  );
+
+  const label: string = Match.value(elapsed).pipe(
+    Match.when(
+      Duration.isGreaterThanOrEqualTo(Duration.days(345)),
+      (age) => `${Math.round(Duration.toDays(age) / 365)} yr`,
+    ),
+    Match.when(
+      Duration.isGreaterThanOrEqualTo(Duration.days(30)),
+      (age) => `${Math.round(Duration.toDays(age) / 30)} mo`,
+    ),
+    Match.when(
+      Duration.isGreaterThanOrEqualTo(Duration.days(1)),
+      (age) => `${Math.round(Duration.toDays(age))} d`,
+    ),
+    Match.when(
+      Duration.isGreaterThanOrEqualTo(Duration.hours(1)),
+      (age) => `${Math.round(Duration.toHours(age))} hr`,
+    ),
+    Match.when(
+      Duration.isGreaterThanOrEqualTo(Duration.minutes(1)),
+      (age) => `${Math.round(Duration.toMinutes(age))} min`,
+    ),
+    Match.orElse((age) => `${Math.round(Duration.toSeconds(age))} s`),
+  );
+
+  return label;
+};
 
 /**
  * The ListingsTable view uses one column layout for headings and values.
@@ -99,6 +115,8 @@ const ListingsTable = (
     ["Links", 17],
   ] as const;
 
+  const now = DateTime.nowUnsafe();
+
   const cell = (title: (typeof layout)[number][0], listing: AutoDevListing) => {
     const { vehicle, retailListing: sale, history, vin, createdAt } = listing;
 
@@ -129,14 +147,7 @@ const ListingsTable = (
       Match.when("Location", () => `${sale.city}, ${sale.state}`),
       Match.when("Dealer", () => sale.dealer ?? ""),
       Match.when("Listed", () =>
-        h.span.style({ fg: "#9299a1" }).children(
-          formatDistanceToNowStrict(createdAt, {
-            locale: {
-              formatDistance: (token, count) =>
-                `${count} ${listedAgeUnits[token]}`,
-            },
-          }),
-        ),
+        h.span.style({ fg: "#9299a1" }).children(listedAge(createdAt, now)),
       ),
       Match.when("VIN", () => {
         const label = Match.value(vin).pipe(
